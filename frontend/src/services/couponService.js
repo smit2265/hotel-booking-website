@@ -13,12 +13,11 @@ export const getActiveCoupons = async () => {
 };
 
 // Validate coupon code
-export const validateCoupon = async (code, totalAmount, userId = null) => {
+export const validateCoupon = async (code, totalAmount) => {
   try {
     const response = await axios.post(`${API_URL}/coupons/validate`, {
       code,
-      totalAmount,
-      userId
+      totalAmount
     });
     return response.data;
   } catch (error) {
@@ -34,8 +33,6 @@ export const useCoupon = async (couponId, userId, bookingId, discountApplied) =>
       userId,
       bookingId,
       discountApplied
-    }, {
-      headers: getAuthHeader()
     });
     return response.data;
   } catch (error) {
@@ -46,9 +43,7 @@ export const useCoupon = async (couponId, userId, bookingId, discountApplied) =>
 // Admin functions
 export const getAllCoupons = async () => {
   try {
-    const response = await axios.get(`${API_URL}/admin/coupons`, {
-      headers: getAuthHeader()
-    });
+    const response = await axios.get(`${API_URL}/admin/coupons`);
     return response.data;
   } catch (error) {
     throw error.response?.data || { message: 'Failed to fetch coupons' };
@@ -57,9 +52,7 @@ export const getAllCoupons = async () => {
 
 export const createCoupon = async (couponData) => {
   try {
-    const response = await axios.post(`${API_URL}/admin/coupons`, couponData, {
-      headers: getAuthHeader()
-    });
+    const response = await axios.post(`${API_URL}/admin/coupons`, couponData);
     return response.data;
   } catch (error) {
     throw error.response?.data || { message: 'Failed to create coupon' };
@@ -68,9 +61,7 @@ export const createCoupon = async (couponData) => {
 
 export const updateCoupon = async (id, couponData) => {
   try {
-    const response = await axios.put(`${API_URL}/admin/coupons/${id}`, couponData, {
-      headers: getAuthHeader()
-    });
+    const response = await axios.put(`${API_URL}/admin/coupons/${id}`, couponData);
     return response.data;
   } catch (error) {
     throw error.response?.data || { message: 'Failed to update coupon' };
@@ -79,19 +70,11 @@ export const updateCoupon = async (id, couponData) => {
 
 export const deleteCoupon = async (id) => {
   try {
-    const response = await axios.delete(`${API_URL}/admin/coupons/${id}`, {
-      headers: getAuthHeader()
-    });
+    const response = await axios.delete(`${API_URL}/admin/coupons/${id}`);
     return response.data;
   } catch (error) {
     throw error.response?.data || { message: 'Failed to delete coupon' };
   }
-};
-
-// Helper to get auth header
-const getAuthHeader = () => {
-  const token = localStorage.getItem('token');
-  return token ? { Authorization: `Bearer ${token}` } : {};
 };
 
 export default {

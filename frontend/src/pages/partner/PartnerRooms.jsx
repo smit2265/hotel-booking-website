@@ -1,100 +1,73 @@
-
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { FiEdit, FiTrash2, FiPlus, FiX, FiHome } from 'react-icons/fi';
 import { hotelService } from '../../services/hotelService';
 import { roomService } from '../../services/roomService';
-import useKeyboard from '../../hooks/useKeyboard';
+import { FiEdit2, FiTrash2, FiSearch, FiFilter, FiPlus, FiX } from 'react-icons/fi';
+
+const roomTypeColor = { standard: 'badge-gray', deluxe: 'badge-blue', suite: 'badge-purple', presidential: 'badge-yellow' };
 
 const PartnerRooms = () => {
-  const { hotelId } = useParams();
-  const navigate = useNavigate();
-  const [hotel, setHotel] = useState(null);
+  const [hotels, setHotels] = useState([]);
   const [rooms, setRooms] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [showModal, setShowModal] = useState(false);
-  const [editRoom, setEditRoom] = useState(null);
-  const [formData, setFormData] = useState({
-    roomType: 'standard',
-    price: '',
-    capacity: 2,
-    totalRooms: 1,
-    amenities: [],
-    availability: true,
-    images: ['']
-  });
+  const [search, setSearch] = useState('');
+  const [hotelFilter, setHotelFilter] = useState('all');
+  const [availabilityFilter, setAvailabilityFilter] = useState('all');
+  const [editModal, setEditModal] = useState({ show: false, room: null });
+  const [addModal, setAddModal] = useState({ show: false, hotelId: '' });
+  const [formData, setFormData] = useState({ roomType: 'standard', price: '', capacity: 2, totalRooms: 1, amenities: [], availability: true });
+  const [submitting, setSubmitting] = useState(false);
+  const [customAmenity, setCustomAmenity] = useState('');
 
-  useKeyboard({
-    Escape: () => { setShowModal(false); setEditRoom(null); }
-  }, showModal);
+  const roomAmenities = {
+    standard:      ['WiFi', 'AC', 'TV', 'Hot Water', 'Clean Towels', 'Wardrobe', 'Fan', 'Mirror', 'Power Outlets', 'Daily Housekeeping'],
+    deluxe:        ['WiFi', 'AC', 'TV', 'Mini Bar', 'King Bed', 'Room Service', 'Safe', 'Hair Dryer', 'Bathrobe', 'Work Desk', 'City View', 'Premium Toiletries'],
+    suite:         ['WiFi', 'AC', 'Smart TV', 'Mini Bar', 'King Bed', 'Jacuzzi', 'Bathtub', 'Balcony', 'Living Area', 'Room Service', 'Safe', 'Ocean View', 'Butler Service', 'Kitchenette'],
+    presidential:  ['WiFi', 'AC', 'Smart TV', 'Full Bar', 'King Bed', 'Private Pool', 'Jacuzzi', 'Bathtub', 'Private Balcony', '24/7 Butler', 'Dining Area', 'Kitchen', 'Ocean View', 'Private Gym', 'Concierge'],
+  };
 
-  useEffect(() => {
-    fetchHotelAndRooms();
-  }, [hotelId]);
+  useEffect(() => { fetchData(); }, []);
 
-  const fetchHotelAndRooms = async () => {
+  const fetchData = async () => {
     try {
-      const hotelRes = await hotelService.getHotel(hotelId);
-      setHotel(hotelRes.hotel);
-      setRooms(hotelRes.rooms || []);
-    } catch (error) {
-      console.error('Error fetching data:', error);
-      // Redirect to partner hotels list if hotel not found
-      if (error.response?.status === 404) {
-        alert('Hotel not found. Redirecting to hotels list.');
-        navigate('/partner/hotels');
+      const h = await hotelService.getPartnerHotels();
+      setHotels(h.hotels || []);
+      
+      // Fetch rooms for partner's hotels
+      const allRooms = [];
+      for (const hotel of h.hotels || []) {
+        try {
+          const r = await roomService.getRoomsByHotel(hotel._id);
+          if (r.rooms && r.rooms.length > 0) {
+            allRooms.push(...r.rooms.map(room => ({
+              ...room,
+              hotelName: hotel.name,
+              hotelCity: hotel.city
+            })));
+          }
+        } catch (err) {
+          console.error(`Error fetching rooms for hotel ${hotel._id}:`, err);
+        }
       }
+      setRooms(allRooms);
+    } catch (err) {
+      console.error('Error fetching data:', err);
     } finally {
       setLoading(false);
     }
   };
 
-  const handleSubmit = async (e) => {
-    e.preventDefault();
-    try {
-      const roomData = {
-        ...formData,
-        price: Number(formData.price),
-        capacity: Number(formData.capacity),
-        totalRooms: Number(formData.totalRooms)
-      };
-
-      if (editRoom) {
-        await roomService.updateRoom(editRoom._id, roomData);
-      } else {
-        await roomService.createRoom({ ...roomData, hotelId });
-      }
-
-      setShowModal(false);
-      setEditRoom(null);
-      setFormData({
-        roomType: 'standard',
-        price: '',
-        capacity: 2,
-        totalRooms: 1,
-        amenities: [],
-        availability: true,
-        images: ['']
-      });
-      fetchHotelAndRooms();
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to save room');
-    }
-  };
-
   const handleDelete = async (roomId) => {
-    if (!confirm('Are you sure you want to delete this room?')) return;
+    if (!window.confirm('Delete this room?')) return;
     try {
       await roomService.deleteRoom(roomId);
       setRooms(rooms.filter(r => r._id !== roomId));
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to delete room');
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to delete room');
     }
   };
 
-  const openEditModal = (room) => {
-    setEditRoom(room);
+  const openEdit = (room) => {
+    setEditModal({ show: true, room });
     setFormData({
       roomType: room.roomType,
       price: room.price.toString(),
@@ -103,241 +76,287 @@ const PartnerRooms = () => {
       amenities: room.amenities || [],
       availability: room.availability
     });
-    setShowModal(true);
   };
 
-  const roomTypes = ['standard', 'deluxe', 'suite', 'presidential'];
-  const roomAmenities = ['WiFi', 'AC', 'TV', 'Mini Bar', 'Balcony', 'Ocean View', 'King Bed', 'Twin Beds'];
+  const handleUpdate = async (e) => {
+    e.preventDefault();
+    try {
+      const data = {
+        ...formData,
+        price: Number(formData.price),
+        capacity: Number(formData.capacity),
+        totalRooms: Number(formData.totalRooms)
+      };
+      await roomService.updateRoom(editModal.room._id, data);
+      setEditModal({ show: false, room: null });
+      fetchData();
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to update room');
+    }
+  };
+
+  const addCustomAmenity = () => {
+    const amenity = customAmenity.trim();
+    if (amenity && !formData.amenities.includes(amenity)) {
+      setFormData(prev => ({
+        ...prev,
+        amenities: [...prev.amenities, amenity]
+      }));
+      setCustomAmenity('');
+    }
+  };
+
+  const handleAddRoom = async (e) => {
+    e.preventDefault();
+    if (!addModal.hotelId) {
+      alert('Please select a hotel');
+      return;
+    }
+    setSubmitting(true);
+    try {
+      await roomService.createRoom({
+        ...formData,
+        hotelId: addModal.hotelId,
+        price: Number(formData.price),
+        capacity: Number(formData.capacity),
+        totalRooms: Number(formData.totalRooms)
+      });
+      setAddModal({ show: false, hotelId: '' });
+      setFormData({ roomType: 'standard', price: '', capacity: 2, totalRooms: 1, amenities: [], availability: true });
+      fetchData();
+      alert('Room added successfully!');
+    } catch (err) {
+      alert(err.response?.data?.message || 'Failed to add room');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  const filtered = rooms.filter(r => {
+    const q = search.toLowerCase();
+    const matchSearch = !q || 
+      r.roomType?.toLowerCase().includes(q) ||
+      r.hotelName?.toLowerCase().includes(q) ||
+      r.hotelCity?.toLowerCase().includes(q);
+    const matchHotel = hotelFilter === 'all' || r.hotelId === hotelFilter;
+    const matchAvailability = availabilityFilter === 'all' || 
+      (availabilityFilter === 'available' ? (r.availableRooms ?? r.totalRooms) > 0 : (r.availableRooms ?? r.totalRooms) <= 0);
+    return matchSearch && matchHotel && matchAvailability;
+  });
+
+  const totalInventory = rooms.reduce((sum, r) => sum + (r.totalRooms || 1), 0);
+  const totalAvailable = rooms.reduce((sum, r) => sum + (r.availableRooms ?? r.totalRooms), 0);
+  const stats = [
+    { label: 'Total Inventory', value: totalInventory, color: 'border-l-blue-500' },
+    { label: 'Available', value: totalAvailable, color: 'border-l-emerald-500' },
+    { label: 'Room Types', value: 4, color: 'border-l-violet-500' },
+  ];
 
   return (
-    <div>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-8"
-      >
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">Manage Rooms</h1>
-        <p className="text-gray-600">{hotel?.name || 'Loading...'}</p>
-      </motion.div>
-
-      {/* Add Room Button */}
-      <div className="flex justify-end mb-6">
-        <button
-          onClick={() => {
-            setEditRoom(null);
-            setFormData({
-              roomType: 'standard',
-              price: '',
-              capacity: 2,
-              totalRooms: 1,
-              amenities: [],
-              availability: true,
-              images: ['']
-            });
-            setShowModal(true);
-          }}
-          className="btn btn-primary flex items-center gap-2"
-        >
-          <FiPlus /> Add Room
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="page-title">Rooms</h2>
+          <p className="page-subtitle">Manage rooms across your hotels</p>
+        </div>
+        <button className="btn btn-primary gap-2" onClick={() => setAddModal({ show: true, hotelId: '' })}>
+          <FiPlus size={16} /> Add Room
         </button>
       </div>
 
-      {/* Rooms List */}
-      {loading ? (
-        <div className="space-y-4">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="bg-white rounded-xl h-32 animate-pulse"></div>
-          ))}
-        </div>
-      ) : rooms.length > 0 ? (
-        <div className="space-y-4">
-          {rooms.map((room, index) => (
-            <motion.div
-              key={room._id}
-              initial={{ opacity: 0, x: -20 }}
-              animate={{ opacity: 1, x: 0 }}
-              transition={{ delay: index * 0.1 }}
-              className="bg-white rounded-xl shadow-lg p-6"
-            >
-              <div className="flex justify-between items-start">
-                <div className="flex-1">
-                  <div className="flex items-center gap-3 mb-2">
-                    <h3 className="text-xl font-semibold capitalize">{room.roomType}</h3>
-                    <span className={`px-2 py-1 rounded text-xs ${
-                      room.availability ? 'bg-green-100 text-green-800' : 'bg-red-100 text-red-800'
-                    }`}>
-                      {room.availability ? 'Available' : 'Unavailable'}
-                    </span>
-                  </div>
-                  <div className="flex flex-wrap gap-4 text-gray-600">
-                    <span>Price: <strong>₹{room.price.toLocaleString('en-IN')}/night</strong></span>
-                    <span>Capacity: <strong>{room.capacity} guests</strong></span>
-                    <span className="flex items-center gap-1"><FiHome className="text-primary-600" /> <strong>{room.totalRooms || 1}</strong> rooms available</span>
-                  </div>
-                  <div className="flex flex-wrap gap-2 mt-2">
-                    {room.amenities?.map((amenity, idx) => (
-                      <span key={idx} className="text-xs bg-gray-100 px-2 py-1 rounded">
-                        {amenity}
-                      </span>
-                    ))}
-                  </div>
-                </div>
-                <div className="flex gap-2">
-                  <button
-                    onClick={() => openEditModal(room)}
-                    className="p-2 bg-primary-50 rounded-lg hover:bg-primary-100"
-                  >
-                    <FiEdit className="text-primary-600" />
-                  </button>
-                  <button
-                    onClick={() => handleDelete(room._id)}
-                    className="p-2 bg-red-50 rounded-lg hover:bg-red-100"
-                  >
-                    <FiTrash2 className="text-red-600" />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          ))}
-        </div>
-      ) : (
-        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <p className="text-gray-500 mb-4">No rooms added yet</p>
-          <button
-            onClick={() => setShowModal(true)}
-            className="btn btn-primary"
-          >
-            Add First Room
-          </button>
-        </div>
-      )}
+      <div className="grid grid-cols-3 gap-4">
+        {stats.map((s, i) => (
+          <div key={i} className={`stat-card border-l-4 ${s.color}`}>
+            <p className="text-2xl font-black text-slate-800">{loading ? '—' : s.value}</p>
+            <p className="text-xs text-slate-500 font-medium">{s.label}</p>
+          </div>
+        ))}
+      </div>
 
-      {/* Room Modal */}
-      {showModal && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white rounded-xl p-6 max-w-lg w-full max-h-[90vh] overflow-y-auto"
-          >
-            <div className="flex justify-between items-center mb-6">
-              <h2 className="text-xl font-semibold">
-                {editRoom ? 'Edit Room' : 'Add New Room'}
-              </h2>
-              <button onClick={() => setShowModal(false)} className="text-gray-500 hover:text-gray-700">
-                <FiX size={24} />
-              </button>
+      <div className="card overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]">
+            <FiSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300"
+              placeholder="Search by room type, hotel, city..." value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          <div className="flex items-center gap-2">
+            <FiFilter size={14} className="text-slate-400" />
+            <select className="input py-1.5 text-sm" value={hotelFilter} onChange={e => setHotelFilter(e.target.value)}>
+              <option value="all">All Hotels</option>
+              {hotels.map(h => <option key={h._id} value={h._id}>{h.name}</option>)}
+            </select>
+            <select className="input py-1.5 text-sm" value={availabilityFilter} onChange={e => setAvailabilityFilter(e.target.value)}>
+              <option value="all">All Status</option>
+              <option value="available">Available</option>
+              <option value="unavailable">Unavailable</option>
+            </select>
+          </div>
+        </div>
+
+        {loading ? (
+          <div className="p-5 space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-12 shimmer rounded-xl" />)}</div>
+        ) : filtered.length === 0 ? (
+          <div className="py-12 text-center text-slate-400">No rooms found.</div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="table-auto w-full">
+              <thead><tr><th>Room Type</th><th>Hotel</th><th>Location</th><th>Price/Night</th><th>Capacity</th><th>Total</th><th>Available</th><th>Actions</th></tr></thead>
+              <tbody>
+                {filtered.map(r => (
+                  <tr key={r._id}>
+                    <td><span className={`badge capitalize ${roomTypeColor[r.roomType] || 'badge-gray'}`}>{r.roomType}</span></td>
+                    <td className="font-medium text-slate-800">{r.hotelName}</td>
+                    <td className="text-slate-500">{r.hotelCity}</td>
+                    <td className="font-semibold">₹{r.price?.toLocaleString('en-IN')}</td>
+                    <td>{r.capacity} guests</td>
+                    <td>{r.totalRooms || 1}</td>
+                    <td><span className={`badge ${(r.availableRooms ?? r.totalRooms) > 0 ? 'badge-green' : 'badge-red'}`}>{r.availableRooms ?? r.totalRooms}</span></td>
+                    <td>
+                      <div className="flex gap-2">
+                        <button className="btn btn-sm btn-secondary gap-1" onClick={() => openEdit(r)}><FiEdit2 size={12} /> Edit</button>
+                        <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => handleDelete(r._id)}><FiTrash2 size={12} /> Delete</button>
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+
+      {/* Edit Modal */}
+      {editModal.show && (
+        <div className="modal-overlay">
+          <div className="modal-box" style={{ maxWidth: 500 }}>
+            <div className="px-6 py-4 border-b border-slate-100">
+              <h3 className="font-bold text-slate-800">Edit Room - {editModal.room.hotelName}</h3>
             </div>
-
-            <form onSubmit={handleSubmit} className="space-y-4">
-              <div>
-                <label className="label">Room Type *</label>
-                <select
-                  className="input"
-                  value={formData.roomType}
-                  onChange={(e) => setFormData({ ...formData, roomType: e.target.value })}
-                  required
-                >
-                  {roomTypes.map(type => (
-                    <option key={type} value={type}>{type.charAt(0).toUpperCase() + type.slice(1)}</option>
-                  ))}
+            <form onSubmit={handleUpdate} className="p-6 space-y-4">
+              <div><label className="label">Room Type</label>
+                <select className="input" value={formData.roomType} onChange={e => setFormData({ ...formData, roomType: e.target.value, amenities: [] })}>
+                  {['standard','deluxe','suite','presidential'].map(t => <option key={t} value={t}>{t.charAt(0).toUpperCase()+t.slice(1)}</option>)}
                 </select>
               </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <label className="label">Price per Night (₹) *</label>
-                  <input
-                    type="number"
-                    className="input"
-                    value={formData.price}
-                    onChange={(e) => setFormData({ ...formData, price: e.target.value })}
-                    required
-                    min="0"
-                  />
-                </div>
-                <div>
-                  <label className="label">Capacity (Guests) *</label>
-                  <input
-                    type="number"
-                    className="input"
-                    value={formData.capacity}
-                    onChange={(e) => setFormData({ ...formData, capacity: e.target.value })}
-                    required
-                    min="1"
-                    max="10"
-                  />
-                </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div><label className="label">Price (₹/night)</label><input type="number" className="input" value={formData.price} onChange={e => setFormData({ ...formData, price: e.target.value })} required min="0" /></div>
+                <div><label className="label">Capacity</label><input type="number" className="input" value={formData.capacity} onChange={e => setFormData({ ...formData, capacity: e.target.value })} required min="1" max="10" /></div>
+                <div><label className="label">Total Rooms</label><input type="number" className="input" value={formData.totalRooms} onChange={e => setFormData({ ...formData, totalRooms: e.target.value })} required min="1" max="50" /></div>
               </div>
-
               <div>
-                <label className="label">Number of Rooms *</label>
-                <input
-                  type="number"
-                  className="input"
-                  value={formData.totalRooms}
-                  onChange={(e) => setFormData({ ...formData, totalRooms: e.target.value })}
-                  required
-                  min="1"
-                  max="50"
-                />
-                <p className="text-xs text-gray-500 mt-1">Total number of rooms of this type available for booking</p>
-              </div>
-
-              <div>
-                <label className="label">Amenities</label>
-                <div className="grid grid-cols-2 gap-2">
-                  {roomAmenities.map(amenity => (
-                    <label key={amenity} className="flex items-center gap-2 cursor-pointer">
-                      <input
-                        type="checkbox"
-                        checked={formData.amenities.includes(amenity)}
-                        onChange={(e) => {
-                          if (e.target.checked) {
-                            setFormData({ ...formData, amenities: [...formData.amenities, amenity] });
-                          } else {
-                            setFormData({ ...formData, amenities: formData.amenities.filter(a => a !== amenity) });
-                          }
-                        }}
-                        className="rounded text-primary-600"
-                      />
-                      <span className="text-sm">{amenity}</span>
+                <label className="label">Amenities <span className="text-xs text-slate-400 font-normal ml-1">({formData.roomType} suggestions)</span></label>
+                <div className="grid grid-cols-3 gap-2 max-h-40 overflow-y-auto">
+                  {roomAmenities[formData.roomType].map(a => (
+                    <label key={a} className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                      <input type="checkbox" className="w-3.5 h-3.5" checked={formData.amenities.includes(a)} onChange={e => setFormData({ ...formData, amenities: e.target.checked ? [...formData.amenities, a] : formData.amenities.filter(x => x !== a) })} /> {a}
                     </label>
                   ))}
                 </div>
               </div>
-
-              <div>
-                <label className="flex items-center gap-2 cursor-pointer">
-                  <input
-                    type="checkbox"
-                    checked={formData.availability}
-                    onChange={(e) => setFormData({ ...formData, availability: e.target.checked })}
-                    className="rounded text-primary-600"
-                  />
-                  <span className="font-medium">Available for booking</span>
-                </label>
+              
+              {/* Custom Amenity Input */}
+              <div className="mt-3 pt-3 border-t border-slate-200">
+                <label className="label">Add Custom Amenity</label>
+                <div className="flex gap-2">
+                  <input type="text" className="input flex-1" placeholder="Enter custom amenity"
+                    value={customAmenity} onChange={e => setCustomAmenity(e.target.value)}
+                    onKeyPress={e => e.key === 'Enter' && (e.preventDefault(), addCustomAmenity())} />
+                  <button type="button" onClick={addCustomAmenity} className="btn btn-secondary">Add</button>
+                </div>
+                {formData.amenities.filter(a => !roomAmenities[formData.roomType].includes(a)).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {formData.amenities.filter(a => !roomAmenities[formData.roomType].includes(a)).map((a, idx) => (
+                      <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-700 text-xs rounded-full">
+                        {a}
+                        <button type="button" onClick={() => setFormData({ ...formData, amenities: formData.amenities.filter(x => x !== a) })} className="hover:text-amber-900">
+                          <FiX size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
-
-              <div className="flex gap-4 pt-4">
-                <button type="submit" className="btn btn-primary flex-1">
-                  {editRoom ? 'Update Room' : 'Add Room'}
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setShowModal(false)}
-                  className="btn btn-outline"
-                >
-                  Cancel
-                </button>
+              
+              <div className="flex gap-3 pt-2">
+                <button type="submit" className="btn btn-primary">Update Room</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setEditModal({ show: false, room: null })}>Cancel</button>
               </div>
             </form>
-          </motion.div>
+          </div>
+        </div>
+      )}
+
+      {/* Add Room Modal */}
+      {addModal.show && (
+        <div className="modal-overlay">
+          <div className="modal-box" style={{ maxWidth: 500 }}>
+            <div className="px-6 py-4 border-b border-slate-100">
+              <h3 className="font-bold text-slate-800">Add New Room</h3>
+            </div>
+            <form onSubmit={handleAddRoom} className="p-6 space-y-4">
+              <div>
+                <label className="label">Select Hotel</label>
+                <select className="input" value={addModal.hotelId} onChange={e => setAddModal({ ...addModal, hotelId: e.target.value })} required>
+                  <option value="">-- Select Hotel --</option>
+                  {hotels.filter(h => h.isApproved).map(h => (
+                    <option key={h._id} value={h._id}>{h.name} ({h.city})</option>
+                  ))}
+                </select>
+              </div>
+              <div><label className="label">Room Type</label>
+                <select className="input" value={formData.roomType} onChange={e => setFormData({ ...formData, roomType: e.target.value, amenities: [] })}>
+                  {['standard','deluxe','suite','presidential'].map(t => <option key={t} value={t}>{t.charAt(0).toUpperCase()+t.slice(1)}</option>)}
+                </select>
+              </div>
+              <div className="grid grid-cols-3 gap-3">
+                <div><label className="label">Price (₹/night)</label><input type="number" className="input" value={formData.price} onChange={e => setFormData({ ...formData, price: e.target.value })} required min="0" /></div>
+                <div><label className="label">Capacity</label><input type="number" className="input" value={formData.capacity} onChange={e => setFormData({ ...formData, capacity: e.target.value })} required min="1" max="10" /></div>
+                <div><label className="label">Total Rooms</label><input type="number" className="input" value={formData.totalRooms} onChange={e => setFormData({ ...formData, totalRooms: e.target.value })} required min="1" max="50" /></div>
+              </div>
+              <div>
+                <label className="label">Amenities <span className="text-xs text-slate-400 font-normal ml-1">({formData.roomType} suggestions)</span></label>
+                <div className="grid grid-cols-3 gap-2 max-h-40 overflow-y-auto">
+                  {roomAmenities[formData.roomType].map(a => (
+                    <label key={a} className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                      <input type="checkbox" className="w-3.5 h-3.5" checked={formData.amenities.includes(a)} onChange={e => setFormData({ ...formData, amenities: e.target.checked ? [...formData.amenities, a] : formData.amenities.filter(x => x !== a) })} /> {a}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              
+              {/* Custom Amenity Input */}
+              <div className="mt-3 pt-3 border-t border-slate-200">
+                <label className="label">Add Custom Amenity</label>
+                <div className="flex gap-2">
+                  <input type="text" className="input flex-1" placeholder="Enter custom amenity"
+                    value={customAmenity} onChange={e => setCustomAmenity(e.target.value)}
+                    onKeyPress={e => e.key === 'Enter' && (e.preventDefault(), addCustomAmenity())} />
+                  <button type="button" onClick={addCustomAmenity} className="btn btn-secondary">Add</button>
+                </div>
+                {formData.amenities.filter(a => !roomAmenities[formData.roomType].includes(a)).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {formData.amenities.filter(a => !roomAmenities[formData.roomType].includes(a)).map((a, idx) => (
+                      <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-700 text-xs rounded-full">
+                        {a}
+                        <button type="button" onClick={() => setFormData({ ...formData, amenities: formData.amenities.filter(x => x !== a) })} className="hover:text-amber-900">
+                          <FiX size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
+              </div>
+              
+              <div className="flex gap-3 pt-2">
+                <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Adding...' : 'Add Room'}</button>
+                <button type="button" className="btn btn-secondary" onClick={() => setAddModal({ show: false, hotelId: '' })}>Cancel</button>
+              </div>
+            </form>
+          </div>
         </div>
       )}
     </div>
   );
 };
-
 export default PartnerRooms;
-

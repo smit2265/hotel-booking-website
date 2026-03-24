@@ -10,8 +10,10 @@ const {
   getUnreadCount
 } = require('../controllers/feedbackController');
 
+// Public contact form - no auth required
+router.post('/', createFeedback);
+
 // Partner and User routes - allow both to create and view their own feedback
-router.post('/', protect, authorize('partner', 'user'), createFeedback);
 router.get('/my', protect, authorize('partner', 'user'), getMyFeedback);
 
 // Admin routes

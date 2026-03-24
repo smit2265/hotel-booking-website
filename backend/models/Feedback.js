@@ -4,7 +4,15 @@ const feedbackSchema = new mongoose.Schema({
   senderId: {
     type: mongoose.Schema.Types.ObjectId,
     ref: 'User',
-    required: true
+    default: null
+  },
+  senderName: {
+    type: String,
+    default: 'Anonymous'
+  },
+  senderEmail: {
+    type: String,
+    default: 'Unknown'
   },
   recipientRole: {
     type: String,

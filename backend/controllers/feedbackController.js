@@ -1,18 +1,36 @@
 const Feedback = require('../models/Feedback');
+const { sendContactFormAcknowledgment } = require('../utils/email');
 
 // @desc    Create feedback
 // @route   POST /api/feedback
-// @access  Private (Partner)
+// @access  Public (Contact form) or Private (Partner/User)
 exports.createFeedback = async (req, res) => {
   try {
-    const { subject, message } = req.body;
+    const { name, email, subject, message } = req.body;
+
+    // Validate required fields
+    if (!subject || !message) {
+      return res.status(400).json({
+        success: false,
+        message: 'Subject and message are required'
+      });
+    }
 
     const feedback = await Feedback.create({
-      senderId: req.user._id,
+      senderId: req.user?._id || null,
+      senderName: req.user?.name || name || 'Anonymous',
+      senderEmail: req.user?.email || email || 'Unknown',
       recipientRole: 'admin',
       subject,
       message
     });
+
+    // Send acknowledgment email to the sender
+    const recipientEmail = req.user?.email || email;
+    const recipientName = req.user?.name || name || 'Valued Customer';
+    if (recipientEmail) {
+      sendContactFormAcknowledgment(recipientName, recipientEmail, subject, message).catch(() => {});
+    }
 
     res.status(201).json({
       success: true,
@@ -55,9 +73,18 @@ exports.getAllFeedback = async (req, res) => {
       .populate('senderId', 'name email role')
       .sort({ createdAt: -1 });
 
+    const enriched = feedback.map(f => {
+      const obj = f.toObject();
+      if (obj.senderId) {
+        if (!obj.senderName || obj.senderName === 'Anonymous') obj.senderName = obj.senderId.name;
+        if (!obj.senderEmail || obj.senderEmail === 'Unknown') obj.senderEmail = obj.senderId.email;
+      }
+      return obj;
+    });
+
     res.json({
       success: true,
-      feedback
+      feedback: enriched
     });
   } catch (error) {
     res.status(500).json({

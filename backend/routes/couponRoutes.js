@@ -5,7 +5,7 @@ const { protect } = require('../middleware/auth');
 
 // Public routes
 router.get('/', getActiveCoupons);
-router.post('/validate', validateCoupon);
+router.post('/validate', protect, validateCoupon);
 router.post('/use', protect, useCoupon);
 
 module.exports = router;

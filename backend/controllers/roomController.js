@@ -1,5 +1,6 @@
 const Room = require('../models/Room');
 const Hotel = require('../models/Hotel');
+const Booking = require('../models/Booking');
 
 // @desc    Get all rooms for a hotel
 // @route   GET /api/rooms/hotel/:hotelId
@@ -8,9 +9,32 @@ exports.getRoomsByHotel = async (req, res) => {
   try {
     const rooms = await Room.find({ hotelId: req.params.hotelId });
 
+    // Calculate booked rooms for each room type
+    const today = new Date();
+    today.setHours(0, 0, 0, 0);
+
+    const roomsWithBookings = await Promise.all(rooms.map(async (room) => {
+      // Get confirmed bookings where checkOut >= today (still active)
+      const bookings = await Booking.find({
+        roomId: room._id,
+        bookingStatus: 'confirmed',
+        checkOut: { $gte: today }
+      });
+
+      const bookedRooms = bookings.reduce((sum, b) => sum + (b.numberOfRooms || 1), 0);
+      const availableRooms = room.totalRooms - bookedRooms;
+
+      return {
+        ...room.toObject(),
+        bookedRooms,
+        availableRooms,
+        isFullyBooked: availableRooms <= 0
+      };
+    }));
+
     res.json({
       success: true,
-      rooms
+      rooms: roomsWithBookings
     });
   } catch (error) {
     res.status(500).json({
@@ -67,6 +91,13 @@ exports.createRoom = async (req, res) => {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to add room to this hotel'
+      });
+    }
+
+    if (!hotel.isApproved) {
+      return res.status(403).json({
+        success: false,
+        message: 'Hotel must be approved before adding rooms'
       });
     }
 
@@ -161,6 +192,59 @@ exports.deleteRoom = async (req, res) => {
     res.json({
       success: true,
       message: 'Room deleted successfully'
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+// @desc    Get room availability for specific dates
+// @route   GET /api/rooms/hotel/:hotelId/availability
+// @access  Public
+exports.getRoomAvailability = async (req, res) => {
+  try {
+    const { checkIn, checkOut } = req.query;
+    
+    if (!checkIn || !checkOut) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please provide checkIn and checkOut dates'
+      });
+    }
+
+    const rooms = await Room.find({ hotelId: req.params.hotelId });
+    
+    const checkInDate = new Date(checkIn);
+    const checkOutDate = new Date(checkOut);
+
+    const roomsWithAvailability = await Promise.all(rooms.map(async (room) => {
+      // Get bookings that overlap with the requested dates
+      // Overlap exists if: existing.checkIn < new.checkOut AND existing.checkOut > new.checkIn
+      const bookings = await Booking.find({
+        roomId: room._id,
+        bookingStatus: 'confirmed',
+        $or: [
+          { checkIn: { $lt: checkOutDate }, checkOut: { $gt: checkInDate } }
+        ]
+      });
+
+      const bookedRooms = bookings.reduce((sum, b) => sum + (b.numberOfRooms || 1), 0);
+      const availableRooms = room.totalRooms - bookedRooms;
+
+      return {
+        ...room.toObject(),
+        bookedRooms,
+        availableRooms,
+        isFullyBooked: availableRooms <= 0
+      };
+    }));
+
+    res.json({
+      success: true,
+      rooms: roomsWithAvailability
     });
   } catch (error) {
     res.status(500).json({

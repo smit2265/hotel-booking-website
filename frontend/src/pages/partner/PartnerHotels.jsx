@@ -1,193 +1,123 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { FiEdit, FiTrash2, FiPlus, FiEye, FiMapPin, FiStar } from 'react-icons/fi';
 import { hotelService } from '../../services/hotelService';
-import useKeyboard from '../../hooks/useKeyboard';
-
-const resolveImg = (img) => {
-  const def = 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=400';
-  if (!img) return def;
-  if (img.startsWith('http') || img.startsWith('blob:')) return img;
-  return img.startsWith('/') ? img : '/' + img;
-};
+import { resolveImg, hotelImg } from '../../data/hotelImages';
+import { FiPlus, FiEdit2, FiTrash2, FiEye, FiMapPin, FiStar, FiGrid, FiSearch, FiHome, FiCheckCircle, FiClock } from 'react-icons/fi';
 
 const PartnerHotels = () => {
   const [hotels, setHotels] = useState([]);
   const [loading, setLoading] = useState(true);
-  const [deleteModal, setDeleteModal] = useState({ show: false, hotelId: null });
+  const [search, setSearch] = useState('');
+  const [filter, setFilter] = useState('all');
 
-  useEffect(() => {
-    fetchHotels();
-  }, []);
-
-  useKeyboard({
-    Escape: () => setDeleteModal({ show: false, hotelId: null }),
-    Enter: () => { if (deleteModal.show) handleDelete(); }
-  }, deleteModal.show);
+  useEffect(() => { fetchHotels(); }, []);
 
   const fetchHotels = async () => {
-    try {
-      const response = await hotelService.getPartnerHotels();
-      console.log('API Response:', response);
-      setHotels(response.hotels || []);
-    } catch (error) {
-      console.error('Error fetching hotels:', error);
-    } finally {
-      setLoading(false);
-    }
+    try { const r = await hotelService.getPartnerHotels(); setHotels(r.hotels || []); }
+    catch { } finally { setLoading(false); }
   };
 
-  const handleDelete = async () => {
-    try {
-      await hotelService.deleteHotel(deleteModal.hotelId);
-      setHotels(hotels.filter(h => h._id !== deleteModal.hotelId));
-      setDeleteModal({ show: false, hotelId: null });
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to delete hotel');
-    }
+  const handleDelete = async (id) => {
+    if (!window.confirm('Delete this hotel?')) return;
+    try { await hotelService.deleteHotel(id); setHotels(hotels.filter(h => h._id !== id)); }
+    catch (err) { alert(err.response?.data?.message || 'Failed'); }
   };
+
+  const filtered = hotels.filter(h => {
+    const matchFilter = filter === 'all' ? true : filter === 'approved' ? h.isApproved : !h.isApproved;
+    const q = search.toLowerCase();
+    const matchSearch = !q || h.name?.toLowerCase().includes(q) || h.city?.toLowerCase().includes(q) || h.state?.toLowerCase().includes(q) || h.location?.toLowerCase().includes(q);
+    return matchFilter && matchSearch;
+  });
 
   return (
-    <div>
-      <motion.div
-        initial={{ opacity: 0, y: -20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-8"
-      >
-        <div className="bg-gradient-to-r from-primary-600 to-secondary-600 rounded-2xl p-8 text-white shadow-xl">
-          <div className="flex justify-between items-center">
-            <div>
-              <h1 className="text-3xl font-bold mb-2">My Hotels</h1>
-              <p className="text-primary-100">Manage your hotel listings</p>
-            </div>
-            <Link to="/partner/add-hotel" className="bg-white text-primary-600 px-6 py-3 rounded-xl font-semibold shadow-lg hover:shadow-xl transition-all">
-              <FiPlus className="inline mr-2" /> Add Hotel
-            </Link>
-          </div>
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex items-center justify-between">
+        <div>
+          <h2 className="page-title">My Hotels</h2>
+          <p className="page-subtitle">
+            {filter === 'approved' ? `${hotels.filter(h => h.isApproved).length} approved` : filter === 'pending' ? `${hotels.filter(h => !h.isApproved).length} pending` : `${hotels.length} total`} / {hotels.length} hotel{hotels.length !== 1 ? 's' : ''} listed
+          </p>
         </div>
-      </motion.div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {['all','approved','pending'].map(f => (
+            <button key={f} onClick={() => setFilter(f)}
+              className={`btn btn-sm capitalize ${filter === f ? 'btn-primary' : 'btn-secondary'}`}>{f}</button>
+          ))}
+          <div className="relative">
+            <FiSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input className="pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300 w-52"
+              placeholder="Search hotels..." value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          <Link to="/partner/add-hotel" className="btn btn-primary gap-2"><FiPlus size={16} /> Add Hotel</Link>
+        </div>
+      </div>
+
+      {/* Stats Row */}
+      <div className="grid grid-cols-3 gap-4">
+        <div className="stat-card border-l-4 border-l-blue-500 bg-blue-50">
+          <div className="w-10 h-10 bg-blue-100 text-blue-600 rounded-xl flex items-center justify-center mb-2">
+            <FiHome size={18} />
+          </div>
+          <p className="text-2xl font-black text-blue-600">{loading ? '—' : hotels.length}</p>
+          <p className="text-xs text-slate-500 font-medium">Total Hotels</p>
+        </div>
+        <div className="stat-card border-l-4 border-l-emerald-500 bg-emerald-50">
+          <div className="w-10 h-10 bg-emerald-100 text-emerald-600 rounded-xl flex items-center justify-center mb-2">
+            <FiCheckCircle size={18} />
+          </div>
+          <p className="text-2xl font-black text-emerald-600">{loading ? '—' : hotels.filter(h => h.isApproved).length}</p>
+          <p className="text-xs text-slate-500 font-medium">Approved</p>
+        </div>
+        <div className="stat-card border-l-4 border-l-amber-500 bg-amber-50">
+          <div className="w-10 h-10 bg-amber-100 text-amber-600 rounded-xl flex items-center justify-center mb-2">
+            <FiClock size={18} />
+          </div>
+          <p className="text-2xl font-black text-amber-600">{loading ? '—' : hotels.filter(h => !h.isApproved).length}</p>
+          <p className="text-xs text-slate-500 font-medium">Pending</p>
+        </div>
+      </div>
 
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[1, 2, 3].map(i => (
-            <div key={i} className="bg-white rounded-xl h-80 animate-pulse"></div>
-          ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[1,2,3,4,5,6].map(i => <div key={i} className="h-64 shimmer rounded-2xl" />)}
         </div>
-      ) : hotels.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {hotels.map((hotel, index) => (
-            <motion.div
-              key={hotel._id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.1 }}
-              className="bg-white rounded-xl shadow-lg overflow-hidden group"
-            >
-              <div className="h-48 overflow-hidden">
-                <img
-                  src={resolveImg(hotel.images?.[0])}
-                  alt={hotel.name}
-                  className="w-full h-full object-cover group-hover:scale-110 transition-transform duration-300"
-                />
-              </div>
-              <div className="p-4">
-                <h3 className="font-bold text-lg text-gray-800 mb-1">{hotel.name}</h3>
-                <p className="text-gray-500 text-sm flex items-center gap-1 mb-2">
-                  <FiMapPin className="text-xs" />
-                  {hotel.mapLink ? (
-                    <a 
-                      href={hotel.mapLink} 
-                      target="_blank" 
-                      rel="noopener noreferrer"
-                      className="text-blue-600 hover:text-blue-800"
-                    >
-                      View on Map
-                    </a>
-                  ) : (
-                    hotel.city && hotel.state ? `${hotel.city}, ${hotel.state}` : hotel.location
-                  )}
-                </p>
-                <div className="flex items-center gap-2 mb-3">
-                  <span className="text-lg font-bold text-primary-600">
-                    {hotel.pricePerNight > 0 
-                      ? `Starting from ₹${hotel.pricePerNight.toLocaleString('en-IN')}/night` 
-                      : 'Add rooms to set price'}
-                  </span>
-                  <div className="flex items-center gap-1">
-                    <FiStar className="text-yellow-500 fill-current" />
-                    <span className="text-sm font-medium">{hotel.rating?.toFixed(1) || '0.0'}</span>
-                  </div>
-                  <span className="text-gray-300">|</span>
-                  <span className={`text-xs px-2 py-1 rounded-full ${hotel.isApproved ? 'bg-green-100 text-green-700' : 'bg-yellow-100 text-yellow-700'}`}>
-                    {hotel.isApproved ? 'Approved' : 'Pending'}
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <Link
-                    to={`/hotels/${hotel._id}`}
-                    className="flex-1 text-center py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors text-sm"
-                  >
-                    <FiEye className="inline mr-1" /> View
-                  </Link>
-                  <Link
-                    to={`/partner/rooms/${hotel._id}`}
-                    className="flex-1 text-center py-2 bg-green-600 text-white rounded-lg hover:bg-green-700 transition-colors text-sm"
-                    title="Manage Rooms"
-                  >
-                    Rooms
-                  </Link>
-                  <Link
-                    to={`/partner/edit-hotel/${hotel._id}`}
-                    className="flex-1 text-center py-2 bg-primary-600 text-white rounded-lg hover:bg-primary-700 transition-colors text-sm"
-                  >
-                    <FiEdit className="inline mr-1" /> Edit
-                  </Link>
-                  <button
-                    onClick={() => setDeleteModal({ show: true, hotelId: hotel._id })}
-                    className="px-3 py-2 bg-red-100 text-red-600 rounded-lg hover:bg-red-200 transition-colors text-sm"
-                    title="Delete Hotel"
-                  >
-                    <FiTrash2 />
-                  </button>
-                </div>
-              </div>
-            </motion.div>
-          ))}
+      ) : hotels.length === 0 ? (
+        <div className="card py-16 text-center">
+          <div className="w-14 h-14 bg-slate-100 rounded-2xl flex items-center justify-center mx-auto mb-3"><FiGrid className="text-slate-400 text-xl" /></div>
+          <p className="text-slate-500 mb-4">No hotels added yet.</p>
+          <Link to="/partner/add-hotel" className="btn btn-primary">Add Your First Hotel</Link>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <FiPlus className="mx-auto text-4xl text-gray-300 mb-4" />
-          <h3 className="text-xl font-bold text-gray-800 mb-2">No Hotels Yet</h3>
-          <p className="text-gray-500 mb-4">Start by adding your first hotel</p>
-          <Link to="/partner/add-hotel" className="btn btn-primary">Add Hotel</Link>
-        </div>
-      )}
-
-      {deleteModal.show && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <div className="bg-white rounded-xl p-6 max-w-md w-full mx-4">
-            <h3 className="text-xl font-bold text-gray-800 mb-4">Delete Hotel</h3>
-            <p className="text-gray-600 mb-6">Are you sure you want to delete this hotel? This action cannot be undone.</p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => setDeleteModal({ show: false, hotelId: null })}
-                className="flex-1 py-2 bg-gray-100 text-gray-700 rounded-lg hover:bg-gray-200 transition-colors"
-              >
-                Cancel
-              </button>
-              <button
-                onClick={handleDelete}
-                className="flex-1 py-2 bg-red-600 text-white rounded-lg hover:bg-red-700 transition-colors"
-              >
-                Delete
-              </button>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {filtered.map(h => (
+            <div key={h._id} className="card overflow-hidden hover:-translate-y-0.5 transition-all duration-300 group">
+              <div className="relative h-44 overflow-hidden">
+                <img src={resolveImg(h.images?.[0], h._id)} alt={h.name}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  onError={e => { e.target.src = hotelImg(h._id); }} />
+                <span className={`absolute top-3 right-3 badge ${h.isApproved ? 'badge-green' : 'badge-yellow'}`}>
+                  {h.isApproved ? 'Approved' : 'Pending'}
+                </span>
+              </div>
+              <div className="p-4">
+                <h3 className="font-semibold text-slate-800 mb-1">{h.name}</h3>
+                <p className="text-slate-500 text-sm flex items-center gap-1 mb-1"><FiMapPin size={12} />{h.city && h.state ? `${h.city}, ${h.state}` : h.location}</p>
+                <div className="flex items-center justify-between mb-4">
+                  <span className="font-bold text-slate-800">₹{h.pricePerNight?.toLocaleString('en-IN')}<span className="text-xs text-slate-400 font-normal">/night</span></span>
+                  <span className="flex items-center gap-1 text-sm text-slate-500"><FiStar size={12} className="text-amber-500" />{h.rating?.toFixed(1) || '0.0'}</span>
+                </div>
+                <div className="flex gap-2 flex-wrap">
+                  <Link to={`/hotels/${h._id}`} className="btn btn-secondary btn-sm gap-1"><FiEye size={12} /> View</Link>
+                  <Link to={`/partner/edit-hotel/${h._id}`} className="btn btn-secondary btn-sm gap-1"><FiEdit2 size={12} /> Edit</Link>
+                  <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => handleDelete(h._id)}><FiTrash2 size={12} /> Delete</button>
+                </div>
+              </div>
             </div>
-          </div>
+          ))}
         </div>
       )}
     </div>
   );
 };
-
 export default PartnerHotels;

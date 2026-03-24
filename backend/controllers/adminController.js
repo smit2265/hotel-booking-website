@@ -3,31 +3,22 @@ const Hotel = require('../models/Hotel');
 const Booking = require('../models/Booking');
 const Review = require('../models/Review');
 const Room = require('../models/Room');
-const { sendCancellationEmail } = require('../utils/email');
-const { sendWarningEmail } = require('../utils/warningEmail');
+const CommissionLedger = require('../models/CommissionLedger');
+const { validateObjectId } = require('../middleware/auth');
+const { sendWarningEmail, sendUserWarningEmail, sendPartnerWarningEmail, userWarningReasons, partnerWarningReasons } = require('../utils/warningEmail');
+const { sendHotelApprovalEmail, sendPartnerApprovalNotification } = require('../utils/email');
 
-// Helper function to send cancellation email
-const sendCancelEmail = async (bookingId) => {
-  try {
-    const booking = await Booking.findById(bookingId)
-      .populate('hotelId')
-      .populate('roomId')
-      .populate('userId', 'name email phone');
-    
-    if (!booking) return false;
-    
-    const hotel = await Hotel.findById(booking.hotelId._id);
-    const user = await User.findById(booking.userId._id);
-    const room = await Room.findById(booking.roomId._id);
-    
-    if (hotel && user) {
-      await sendCancellationEmail(booking, hotel, user, room);
-    }
-    return true;
-  } catch (error) {
-    console.error('Error sending cancellation email:', error.message);
-    return false;
-  }
+const serverError = (res, error) => res.status(500).json({
+  success: false,
+  message: process.env.NODE_ENV === 'development' ? error.message : 'Server error'
+});
+
+const currentMonthRange = () => {
+  const now = new Date();
+  return {
+    start: new Date(now.getFullYear(), now.getMonth(), 1),
+    end:   new Date(now.getFullYear(), now.getMonth() + 1, 0, 23, 59, 59)
+  };
 };
 
 // @desc    Get admin dashboard stats
@@ -48,25 +39,25 @@ exports.getDashboardStats = async (req, res) => {
     const todayEnd = new Date(now.getFullYear(), now.getMonth(), now.getDate() + 1);
     const yesterdayStart = new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1);
 
-    // Calculate total revenue (all time)
-    const bookings = await Booking.find({ bookingStatus: 'confirmed', paymentStatus: 'paid' });
-    const totalRevenue = bookings.reduce((sum, b) => sum + b.totalPrice, 0);
+    // getDashboardStats: use aggregation instead of loading all bookings into memory
+    // Use commissionAmount - platform's 15% commission (excludes refunded)
+    const revenueAgg = await CommissionLedger.aggregate([
+      { $match: { paymentStatus: { $in: ['paid_out', 'pending'] } } },
+      { $group: { _id: null, total: { $sum: '$commissionAmount' } } }
+    ]);
+    const totalRevenue = revenueAgg[0]?.total || 0;
 
-    // Calculate today's revenue
-    const todayBookings = await Booking.find({
-      bookingStatus: 'confirmed',
-      paymentStatus: 'paid',
-      createdAt: { $gte: todayStart, $lt: todayEnd }
-    });
-    const todayRevenue = todayBookings.reduce((sum, b) => sum + b.totalPrice, 0);
+    const todayRevenueAgg = await CommissionLedger.aggregate([
+      { $match: { paymentStatus: { $in: ['paid_out', 'pending'] }, createdAt: { $gte: todayStart, $lt: todayEnd } } },
+      { $group: { _id: null, total: { $sum: '$commissionAmount' } } }
+    ]);
+    const todayRevenue = todayRevenueAgg[0]?.total || 0;
 
-    // Calculate yesterday's revenue
-    const yesterdayBookings = await Booking.find({
-      bookingStatus: 'confirmed',
-      paymentStatus: 'paid',
-      createdAt: { $gte: yesterdayStart, $lt: todayStart }
-    });
-    const yesterdayRevenue = yesterdayBookings.reduce((sum, b) => sum + b.totalPrice, 0);
+    const yesterdayRevenueAgg = await CommissionLedger.aggregate([
+      { $match: { paymentStatus: { $in: ['paid_out', 'pending'] }, createdAt: { $gte: yesterdayStart, $lt: todayStart } } },
+      { $group: { _id: null, total: { $sum: '$commissionAmount' } } }
+    ]);
+    const yesterdayRevenue = yesterdayRevenueAgg[0]?.total || 0;
 
     // Calculate growth percentage
     let revenueGrowth = 0;
@@ -76,25 +67,32 @@ exports.getDashboardStats = async (req, res) => {
       revenueGrowth = 100; // New revenue with no previous data
     }
 
+    // Commission stats from ledger
+    const commissionAgg = await CommissionLedger.aggregate([
+      { $group: { _id: null,
+          totalCommission:    { $sum: '$commissionAmount' },
+          totalHotelEarnings: { $sum: '$hotelEarnings' },
+          totalDiscount:      { $sum: { $ifNull: ['$discountAmount', 0] } },
+          totalPlatformRev:   { $sum: { $ifNull: ['$platformRevenue', 0] } },
+          pendingPayout:      { $sum: { $cond: [{ $eq: ['$paymentStatus', 'pending'] }, '$hotelEarnings', 0] } }
+      }}
+    ]);
+    const commissionStats = commissionAgg[0] || { totalCommission: 0, totalHotelEarnings: 0, totalDiscount: 0, totalPlatformRev: 0, pendingPayout: 0 };
+
     res.json({
       success: true,
       stats: {
-        totalUsers,
-        totalPartners,
-        totalHotels,
-        approvedHotels,
-        totalBookings,
-        confirmedBookings,
-        totalRevenue,
-        todayRevenue,
-        revenueGrowth: Math.round(revenueGrowth * 10) / 10
+        totalUsers, totalPartners, totalHotels, approvedHotels, totalBookings, confirmedBookings,
+        totalRevenue, todayRevenue, revenueGrowth: Math.round(revenueGrowth * 10) / 10,
+        totalCommission:    commissionStats.totalCommission,
+        totalHotelEarnings: commissionStats.totalHotelEarnings,
+        totalDiscount:      commissionStats.totalDiscount,
+        totalPlatformRev:   commissionStats.totalPlatformRev,
+        pendingPayout:      commissionStats.pendingPayout
       }
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -111,10 +109,7 @@ exports.getAllUsers = async (req, res) => {
       users
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -125,27 +120,26 @@ exports.getAllPartners = async (req, res) => {
   try {
     const partners = await User.find({ role: 'partner' }).sort({ createdAt: -1 });
     
-    // Get hotels for each partner
+    // Fix N+1: fetch all hotels for all partners in one query
     const Hotel = require('../models/Hotel');
-    const partnersWithHotels = await Promise.all(
-      partners.map(async (partner) => {
-        const hotels = await Hotel.find({ ownerId: partner._id });
-        return {
-          ...partner.toObject(),
-          hotels
-        };
-      })
-    );
+    const allPartnerHotels = await Hotel.find({ ownerId: { $in: partners.map(p => p._id) } }).lean();
+    const hotelsByPartner = allPartnerHotels.reduce((acc, h) => {
+      const key = h.ownerId.toString();
+      if (!acc[key]) acc[key] = [];
+      acc[key].push(h);
+      return acc;
+    }, {});
+    const partnersWithHotels = partners.map(partner => ({
+      ...partner.toObject(),
+      hotels: hotelsByPartner[partner._id.toString()] || []
+    }));
 
     res.json({
       success: true,
       partners: partnersWithHotels
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -179,10 +173,7 @@ exports.toggleUserBlock = async (req, res) => {
       user
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -209,10 +200,7 @@ exports.unblockUser = async (req, res) => {
       user
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -246,10 +234,7 @@ exports.togglePartnerBlock = async (req, res) => {
       partner
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -283,10 +268,83 @@ exports.unblockPartner = async (req, res) => {
       partner
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
+    return serverError(res, error);
+  }
+};
+
+// @desc    Approve partner
+// @route   PUT /api/admin/partners/:id/approve
+// @access  Private (Admin)
+exports.approvePartner = async (req, res) => {
+  try {
+    const partner = await User.findById(req.params.id);
+
+    if (!partner) {
+      return res.status(404).json({
+        success: false,
+        message: 'Partner not found'
+      });
+    }
+
+    if (partner.role !== 'partner') {
+      return res.status(400).json({
+        success: false,
+        message: 'User is not a partner'
+      });
+    }
+
+    partner.approvalStatus = 'approved';
+    partner.isApproved = true;
+    await partner.save();
+
+    // Send email notification to partner
+    sendPartnerApprovalNotification(partner, true).catch(err => console.error('Failed to send approval email:', err));
+
+    res.json({
+      success: true,
+      message: 'Partner approved successfully',
+      partner
     });
+  } catch (error) {
+    return serverError(res, error);
+  }
+};
+
+// @desc    Reject partner
+// @route   PUT /api/admin/partners/:id/reject
+// @access  Private (Admin)
+exports.rejectPartner = async (req, res) => {
+  try {
+    const partner = await User.findById(req.params.id);
+
+    if (!partner) {
+      return res.status(404).json({
+        success: false,
+        message: 'Partner not found'
+      });
+    }
+
+    if (partner.role !== 'partner') {
+      return res.status(400).json({
+        success: false,
+        message: 'User is not a partner'
+      });
+    }
+
+    partner.approvalStatus = 'rejected';
+    partner.isApproved = false;
+    await partner.save();
+
+    // Send email notification to partner
+    sendPartnerApprovalNotification(partner, false).catch(err => console.error('Failed to send rejection email:', err));
+
+    res.json({
+      success: true,
+      message: 'Partner rejected successfully',
+      partner
+    });
+  } catch (error) {
+    return serverError(res, error);
   }
 };
 
@@ -318,10 +376,7 @@ exports.deleteUser = async (req, res) => {
       message: 'User deleted successfully'
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -341,9 +396,10 @@ exports.getAllHotels = async (req, res) => {
       .populate('ownerId', 'name email')
       .sort({ createdAt: -1 });
     
-    // Get all rooms and calculate min price for each hotel
+    // Get rooms only for the returned hotels
     const Room = require('../models/Room');
-    const rooms = await Room.find({}).lean();
+    const hotelIds = hotels.map(h => h._id);
+    const rooms = await Room.find({ hotelId: { $in: hotelIds } }).lean();
     
     // Create a map of hotelId -> minPrice
     const priceMap = {};
@@ -367,10 +423,7 @@ exports.getAllHotels = async (req, res) => {
       hotels: hotelsWithPrice
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -392,16 +445,18 @@ exports.approveHotel = async (req, res) => {
       });
     }
 
+    // Send approval email to partner
+    if (hotel.ownerId?.email) {
+      sendHotelApprovalEmail(hotel.ownerId, hotel.name).catch(() => {});
+    }
+
     res.json({
       success: true,
       message: 'Hotel approved successfully',
       hotel
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -429,10 +484,7 @@ exports.rejectHotel = async (req, res) => {
       hotel
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -461,10 +513,7 @@ exports.deleteHotel = async (req, res) => {
       message: 'Hotel deleted successfully'
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -484,10 +533,7 @@ exports.getAllBookingsAdmin = async (req, res) => {
       bookings
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -499,29 +545,41 @@ exports.cancelBookingAdmin = async (req, res) => {
     const booking = await Booking.findById(req.params.id);
 
     if (!booking) {
-      return res.status(404).json({
-        success: false,
-        message: 'Booking not found'
-      });
+      return res.status(404).json({ success: false, message: 'Booking not found' });
+    }
+    if (booking.bookingStatus === 'cancelled') {
+      return res.status(400).json({ success: false, message: 'Booking is already cancelled' });
+    }
+    if (booking.bookingStatus === 'completed') {
+      return res.status(400).json({ success: false, message: 'Cannot cancel a completed booking' });
+    }
+
+    // Admin cancellation → full refund only if user actually paid
+    let refundAmount = 0;
+    let refundType = 'none';
+    if (booking.paymentStatus === 'paid') {
+      refundAmount = booking.totalPrice;
+      refundType = 'full';
     }
 
     booking.bookingStatus = 'cancelled';
-    booking.paymentStatus = 'refunded';
+    booking.paymentStatus = refundAmount > 0 ? 'refunded' : booking.paymentStatus;
+    booking.refundAmount = refundAmount;
+    booking.refundType = refundType;
+    booking.cancelledAt = new Date();
+    booking.cancelledBy = 'admin';
+    booking.cancellationReason = req.body.reason || null;
     await booking.save();
-
-// No automatic emails - admin sends manually from panel
-    console.log('Booking cancelled by admin. Send notifications manually from panel.');
 
     res.json({
       success: true,
-      message: 'Booking cancelled successfully',
+      message: refundAmount > 0 ? `Booking cancelled with full refund of ₹${refundAmount}` : 'Booking cancelled (no payment was made)',
+      refundAmount,
+      refundType,
       booking
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -540,10 +598,7 @@ exports.getAllReviewsAdmin = async (req, res) => {
       reviews
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -578,10 +633,7 @@ exports.deleteReviewAdmin = async (req, res) => {
       message: 'Review deleted successfully'
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -615,30 +667,103 @@ exports.sendWarningEmail = async (req, res) => {
       });
     }
 
-    const result = await sendWarningEmail(
+    sendWarningEmail(
       hotel.ownerId.email,
       hotel.ownerId.name,
       hotel.name,
       reasons,
       deadline || '3 days'
-    );
+    ).catch(err => console.error('Warning email error:', err));
 
-    if (result.success) {
-      res.json({
-        success: true,
-        message: 'Warning email sent successfully'
-      });
-    } else {
-      res.status(500).json({
+    res.json({ success: true, message: 'Warning email sent successfully' });
+  } catch (error) {
+    return serverError(res, error);
+  }
+};
+
+// @desc    Send warning email to user (Admin)
+// @route   POST /api/admin/users/:id/warning
+// @access  Private (Admin)
+exports.sendUserWarningEmail = async (req, res) => {
+  try {
+    const { reasons, deadline } = req.body;
+    
+    if (!reasons || reasons.length === 0) {
+      return res.status(400).json({
         success: false,
-        message: 'Failed to send warning email'
+        message: 'Please select at least one warning reason'
       });
     }
+
+    const user = await User.findById(req.params.id);
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'User not found'
+      });
+    }
+
+    if (!user.email) {
+      return res.status(400).json({
+        success: false,
+        message: 'User email not found'
+      });
+    }
+
+    sendUserWarningEmail(
+      user.email,
+      user.name,
+      reasons,
+      deadline || '3 days'
+    ).catch(err => console.error('User warning email error:', err));
+
+    res.json({ success: true, message: 'Warning email sent successfully' });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
+  }
+};
+
+// @desc    Send warning email to partner (Admin)
+// @route   POST /api/admin/partners/:id/warning
+// @access  Private (Admin)
+exports.sendPartnerWarningEmail = async (req, res) => {
+  try {
+    const { reasons, deadline } = req.body;
+    
+    if (!reasons || reasons.length === 0) {
+      return res.status(400).json({
+        success: false,
+        message: 'Please select at least one warning reason'
+      });
+    }
+
+    const user = await User.findById(req.params.id);
+    
+    if (!user) {
+      return res.status(404).json({
+        success: false,
+        message: 'Partner not found'
+      });
+    }
+
+    if (!user.email) {
+      return res.status(400).json({
+        success: false,
+        message: 'Partner email not found'
+      });
+    }
+
+    sendPartnerWarningEmail(
+      user.email,
+      user.name,
+      reasons,
+      deadline || '3 days'
+    ).catch(err => console.error('Partner warning email error:', err));
+
+    res.json({ success: true, message: 'Warning email sent successfully' });
+  } catch (error) {
+    return serverError(res, error);
   }
 };
 
@@ -649,14 +774,22 @@ exports.generateBookingsReport = async (req, res) => {
   try {
     const { startDate, endDate, status } = req.query;
     
+    // Build date range query - only filter if dates are provided
     let query = {};
-    
-    if (startDate && endDate) {
-      query.createdAt = {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate)
-      };
+    if (startDate || endDate) {
+      let dateQuery = {};
+      if (startDate) {
+        // Parse as local date by appending time
+        const start = new Date(startDate + 'T00:00:00');
+        dateQuery.$gte = start;
+      }
+      if (endDate) {
+        const end = new Date(endDate + 'T23:59:59.999');
+        dateQuery.$lte = end;
+      }
+      query.createdAt = dateQuery;
     }
+    // If no dates provided, query all records
     
     if (status && status !== 'all') {
       query.bookingStatus = status;
@@ -679,7 +812,7 @@ exports.generateBookingsReport = async (req, res) => {
     };
 
     // Generate CSV data
-    const csvHeader = 'Booking ID,Hotel Name,Hotel Location,Guest Name,Guest Email,Room Type,Check-in,Check-out,Rooms,Guests,Total Price,Status,Payment Status,Created Date';
+    const csvHeader = 'Booking ID,Hotel Name,Hotel Location,Guest Name,Guest Email,Room Type,Check-in,Check-out,Rooms,Original Price,Discount,Total Paid,Refund Amount,Refund Type,Status,Payment Status,Created Date';
     
     const csvRows = bookings.map(b => {
       return [
@@ -692,10 +825,13 @@ exports.generateBookingsReport = async (req, res) => {
         escapeCsvField(new Date(b.checkIn).toLocaleDateString()),
         escapeCsvField(new Date(b.checkOut).toLocaleDateString()),
         escapeCsvField(b.numberOfRooms),
-        escapeCsvField(b.numberOfGuests),
+        escapeCsvField(b.originalPrice || b.totalPrice),
+        escapeCsvField(b.discountApplied || 0),
         escapeCsvField(b.totalPrice),
+        escapeCsvField(b.refundAmount || 0),
+        escapeCsvField(b.refundType || 'none'),
         escapeCsvField(b.bookingStatus),
-        escapeCsvField(b.paymentStatus),
+        escapeCsvField(b.paymentStatus === 'refunded' && b.refundType === 'partial' ? 'partial_refund' : b.paymentStatus),
         escapeCsvField(new Date(b.createdAt).toLocaleDateString())
       ].join(',');
     }).join('\n');
@@ -706,10 +842,7 @@ exports.generateBookingsReport = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename=bookings_report_${new Date().toISOString().split('T')[0]}.csv`);
     res.send(csv);
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -721,7 +854,7 @@ exports.generateHotelsReport = async (req, res) => {
     const { isApproved } = req.query;
     
     let query = {};
-    if (isApproved !== undefined) {
+    if (isApproved === 'true' || isApproved === 'false') {
       query.isApproved = isApproved === 'true';
     }
 
@@ -764,10 +897,7 @@ exports.generateHotelsReport = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename=hotels_report_${new Date().toISOString().split('T')[0]}.csv`);
     res.send(csv);
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -815,10 +945,7 @@ exports.generateUsersReport = async (req, res) => {
     res.setHeader('Content-Disposition', `attachment; filename=users_report_${new Date().toISOString().split('T')[0]}.csv`);
     res.send(csv);
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -827,66 +954,87 @@ exports.generateUsersReport = async (req, res) => {
 // @access  Private (Admin)
 exports.generateRevenueReport = async (req, res) => {
   try {
-    const { startDate, endDate } = req.query;
+    const { startDate, endDate, status } = req.query;
     
-    let query = { bookingStatus: 'confirmed', paymentStatus: 'paid' };
-    
-    if (startDate && endDate) {
-      query.createdAt = {
-        $gte: new Date(startDate),
-        $lte: new Date(endDate)
-      };
+    // Build date range query - only filter if dates are provided
+    let query = { paymentStatus: 'paid' };
+    if (startDate || endDate) {
+      let dateQuery = {};
+      if (startDate) {
+        const start = new Date(startDate + 'T00:00:00');
+        dateQuery.$gte = start;
+      }
+      if (endDate) {
+        const end = new Date(endDate + 'T23:59:59.999');
+        dateQuery.$lte = end;
+      }
+      query.createdAt = dateQuery;
+    }
+    // If no dates provided, query all records with paymentStatus='paid'
+
+    if (status && status !== 'all') {
+      query.bookingStatus = status;
     }
 
     const bookings = await Booking.find(query)
       .populate('hotelId', 'name')
       .sort({ createdAt: -1 });
 
-    // Calculate totals
-    const totalRevenue = bookings.reduce((sum, b) => sum + b.totalPrice, 0);
-    const totalBookings = bookings.length;
-    const totalGuests = bookings.reduce((sum, b) => sum + b.numberOfGuests, 0);
-    const totalRooms = bookings.reduce((sum, b) => sum + b.numberOfRooms, 0);
+    // Fetch ledger entries for these bookings
+    const bookingIds = bookings.map(b => b._id);
+    const ledgerEntries = await CommissionLedger.find({ bookingId: { $in: bookingIds } }).lean();
+    const ledgerMap = ledgerEntries.reduce((acc, l) => { acc[l.bookingId.toString()] = l; return acc; }, {});
 
-    // Helper function to escape CSV fields
+    const totalRevenue       = bookings.reduce((sum, b) => sum + b.totalPrice, 0);
+    const totalCommission    = ledgerEntries.reduce((sum, l) => sum + l.commissionAmount, 0);
+    const totalHotelEarnings = ledgerEntries.reduce((sum, l) => sum + l.hotelEarnings, 0);
+    const totalDiscount      = ledgerEntries.reduce((sum, l) => sum + (l.discountAmount || 0), 0);
+    const totalPlatformRev   = ledgerEntries.reduce((sum, l) => sum + (l.platformRevenue || 0), 0);
+    const totalBookings = bookings.length;
+    const totalRooms    = bookings.reduce((sum, b) => sum + b.numberOfRooms, 0);
+
     const escapeCsvField = (field) => {
       if (field === null || field === undefined) return '';
       const str = String(field);
-      if (str.includes(',') || str.includes('\n') || str.includes('"')) {
-        return `"${str.replace(/"/g, '""')}"`;
-      }
+      if (str.includes(',') || str.includes('\n') || str.includes('"')) return `"${str.replace(/"/g, '""')}"`;
       return str;
     };
 
-    // Generate CSV data
-    const csvHeader = 'Booking ID,Hotel Name,Check-in,Check-out,Rooms,Guests,Total Price,Created Date';
-    
+    const csvHeader = 'Booking ID,Hotel Name,Coupon,Original Price,Discount (Admin),Final Paid,Commission (15%),Hotel Earnings (85%),Platform Revenue,Check-in,Check-out,Rooms,Date';
     const csvRows = bookings.map(b => {
+      const l = ledgerMap[b._id.toString()];
       return [
         escapeCsvField(b._id),
         escapeCsvField(b.hotelId?.name || 'N/A'),
+        escapeCsvField(l?.couponCode || ''),
+        escapeCsvField(l ? l.originalPrice : b.totalPrice),
+        escapeCsvField(l ? l.discountAmount : 0),
+        escapeCsvField(l ? l.finalPaidAmount : b.totalPrice),
+        escapeCsvField(l ? l.commissionAmount : 'N/A'),
+        escapeCsvField(l ? l.hotelEarnings : 'N/A'),
+        escapeCsvField(l ? l.platformRevenue : 'N/A'),
         escapeCsvField(new Date(b.checkIn).toLocaleDateString()),
         escapeCsvField(new Date(b.checkOut).toLocaleDateString()),
         escapeCsvField(b.numberOfRooms),
-        escapeCsvField(b.numberOfGuests),
-        escapeCsvField(b.totalPrice),
         escapeCsvField(new Date(b.createdAt).toLocaleDateString())
       ].join(',');
     }).join('\n');
 
-    // Add summary at the end
-    const summary = '\n\nSUMMARY\nTotal Revenue,' + totalRevenue + '\nTotal Bookings,' + totalBookings + '\nTotal Guests,' + totalGuests + '\nTotal Rooms Booked,' + totalRooms;
-
+    const summary = '\n\nSUMMARY\nTotal Original Revenue,' + totalRevenue +
+      '\nTotal Discount Given (Admin-funded),' + totalDiscount +
+      '\nTotal Final Paid,' + (totalRevenue - totalDiscount) +
+      '\nAdmin Commission (15% of original),' + totalCommission +
+      '\nTotal Hotel Earnings (85%),' + totalHotelEarnings +
+      '\nPlatform Net Revenue,' + totalPlatformRev +
+      '\nTotal Bookings,' + totalBookings +
+      '\nTotal Rooms Booked,' + totalRooms;
     const csv = csvHeader + '\n' + csvRows + summary;
 
     res.setHeader('Content-Type', 'text/csv');
     res.setHeader('Content-Disposition', `attachment; filename=revenue_report_${new Date().toISOString().split('T')[0]}.csv`);
     res.send(csv);
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -958,9 +1106,6 @@ exports.getRecentActivities = async (req, res) => {
       activities
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };

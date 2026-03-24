@@ -1,140 +1,72 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { FiHeart, FiMapPin, FiStar, FiTrash2 } from 'react-icons/fi';
 import { Link } from 'react-router-dom';
 import favoritesService from '../../services/favoritesService';
-import HotelCard from '../../components/HotelCard';
+import { resolveImg, hotelImg } from '../../data/hotelImages';
+import { FiHeart, FiMapPin, FiStar, FiArrowRight, FiTrash2 } from 'react-icons/fi';
 
 const UserFavorites = () => {
   const [favorites, setFavorites] = useState([]);
   const [loading, setLoading] = useState(true);
 
-  useEffect(() => {
-    fetchFavorites();
-  }, []);
+  useEffect(() => { fetchFavorites(); }, []);
 
   const fetchFavorites = async () => {
-    try {
-      const response = await favoritesService.getFavorites();
-      setFavorites(response.favorites || []);
-    } catch (error) {
-      console.error('Error fetching favorites:', error);
-    } finally {
-      setLoading(false);
-    }
+    try { const r = await favoritesService.getFavorites(); setFavorites(r.favorites || []); }
+    catch { } finally { setLoading(false); }
   };
 
-  const handleRemoveFavorite = async (hotelId) => {
-    try {
-      await favoritesService.removeFavorite(hotelId);
-      setFavorites(favorites.filter(h => h._id !== hotelId));
-    } catch (error) {
-      console.error('Error removing favorite:', error);
-      alert('Failed to remove from favorites');
-    }
+  const handleRemove = async (hotelId) => {
+    try { await favoritesService.removeFavorite(hotelId); setFavorites(favorites.filter(h => h._id !== hotelId)); }
+    catch { alert('Failed to remove from favorites'); }
   };
 
   return (
-    <div>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-8"
-      >
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">My Favorites</h1>
-        <p className="text-gray-600">Hotels you've saved for later</p>
-      </motion.div>
+    <div className="space-y-5 animate-fade-in">
+      <div><h2 className="page-title">My Favorites</h2><p className="page-subtitle">{favorites.length} saved hotel{favorites.length !== 1 ? 's' : ''}</p></div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-1 mb-6">
-        <div className="bg-white rounded-xl shadow-lg p-4 text-center">
-          <div className="flex items-center justify-center text-primary-600 mb-2">
-            <FiHeart className="mr-2" size={24} />
-            <span className="text-2xl font-bold">{favorites.length}</span>
-          </div>
-          <p className="text-gray-500 text-sm">Saved Hotels</p>
-        </div>
-      </div>
-
-      {/* Favorites Grid */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {[1, 2, 3, 4, 5, 6].map(i => (
-            <div key={i} className="bg-white rounded-xl h-80 animate-pulse"></div>
-          ))}
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {[1,2,3].map(i => <div key={i} className="h-64 shimmer rounded-2xl" />)}
         </div>
-      ) : favorites.length > 0 ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {favorites.map((hotel, index) => (
-            <motion.div
-              key={hotel._id}
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: index * 0.05 }}
-              className="bg-white rounded-xl shadow-lg overflow-hidden relative"
-            >
-              {/* Remove Button */}
-              <button
-                onClick={() => handleRemoveFavorite(hotel._id)}
-                className="absolute top-2 right-2 z-10 bg-white/90 p-2 rounded-full shadow-md hover:bg-red-50 transition-colors"
-                title="Remove from favorites"
-              >
-                <FiTrash2 className="text-red-500" />
-              </button>
-
-              {/* Hotel Image */}
-              <div className="h-48 relative">
-                <img
-                  src={hotel.images?.[0] || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=500'}
-                  alt={hotel.name}
-                  className="w-full h-full object-cover"
-                />
-                {!hotel.isApproved && (
-                  <div className="absolute top-2 left-2 bg-yellow-500 text-white px-2 py-1 text-xs rounded">
-                    Pending Approval
-                  </div>
-                )}
-              </div>
-
-              {/* Hotel Details */}
-              <div className="p-4">
-                <div className="flex justify-between items-start mb-2">
-                  <h3 className="font-semibold text-lg">{hotel.name}</h3>
-                  <div className="flex items-center bg-primary-50 px-2 py-1 rounded">
-                    <FiStar className="text-yellow-500 mr-1" size={14} />
-                    <span className="text-sm">{hotel.rating?.toFixed(1) || '0.0'}</span>
-                  </div>
-                </div>
-                <div className="flex items-center text-gray-500 text-sm mb-3">
-                  <FiMapPin className="mr-1" />
-                  {hotel.location}
-                </div>
-                <div className="flex justify-between items-center pt-3 border-t">
-                  <span className="text-xl font-bold text-primary-600">₹{hotel.pricePerNight}/night</span>
-                  <Link
-                    to={`/hotels/${hotel._id}`}
-                    className="btn btn-primary text-sm"
-                  >
-                    View Details
-                  </Link>
-                </div>
-              </div>
-            </motion.div>
-          ))}
+      ) : favorites.length === 0 ? (
+        <div className="card py-16 text-center">
+          <div className="w-14 h-14 bg-red-50 text-red-400 rounded-2xl flex items-center justify-center mx-auto mb-3"><FiHeart size={24} /></div>
+          <p className="text-slate-500 mb-4">No saved hotels yet.</p>
+          <Link to="/hotels" className="btn btn-primary">Browse Hotels</Link>
         </div>
       ) : (
-        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <FiHeart className="mx-auto text-4xl text-gray-300 mb-4" />
-          <h3 className="text-xl font-semibold text-gray-600 mb-2">No favorites yet</h3>
-          <p className="text-gray-500 mb-4">Start exploring hotels and save your favorites!</p>
-          <Link to="/hotels" className="btn btn-primary">
-            Browse Hotels
-          </Link>
+        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
+          {favorites.map(h => (
+            <div key={h._id} className="card overflow-hidden group hover:-translate-y-0.5 transition-all duration-300">
+              <div className="relative h-44 overflow-hidden">
+                <img src={resolveImg(h.images?.[0], h._id)} alt={h.name}
+                  className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                  onError={e => { e.target.src = hotelImg(h._id); }} />
+                <button onClick={() => handleRemove(h._id)}
+                  className="absolute top-3 right-3 w-8 h-8 bg-white/90 hover:bg-red-500 hover:text-white text-red-500 rounded-full flex items-center justify-center transition-all duration-200 shadow-sm">
+                  <FiTrash2 size={14} />
+                </button>
+                <div className="absolute top-3 left-3 flex items-center gap-1 bg-white/90 backdrop-blur-sm px-2 py-1 rounded-lg shadow-sm">
+                  <FiStar size={11} className="text-amber-500 fill-current" />
+                  <span className="text-xs font-semibold text-slate-700">{h.rating?.toFixed(1) || '0.0'}</span>
+                </div>
+              </div>
+              <div className="p-4">
+                <h3 className="font-semibold text-slate-800 mb-1 line-clamp-1">{h.name}</h3>
+                <p className="text-slate-500 text-sm flex items-center gap-1 mb-3"><FiMapPin size={12} />{h.location}</p>
+                <div className="flex items-center justify-between">
+                  <div>
+                    <span className="font-bold text-slate-800">₹{h.pricePerNight?.toLocaleString('en-IN')}</span>
+                    <span className="text-xs text-slate-400 ml-1">/night</span>
+                  </div>
+                  <Link to={`/hotels/${h._id}`} className="btn btn-primary btn-sm gap-1">Book <FiArrowRight size={12} /></Link>
+                </div>
+              </div>
+            </div>
+          ))}
         </div>
       )}
     </div>
   );
 };
-
 export default UserFavorites;
-

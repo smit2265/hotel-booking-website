@@ -18,54 +18,32 @@ export const hotelService = {
   },
 
   createHotel: async (hotelData, files = []) => {
-    // If there are files to upload, use FormData
-    if (files.length > 0) {
-      const formData = new FormData();
-      // Append all hotel data fields
-      Object.keys(hotelData).forEach(key => {
-        if (Array.isArray(hotelData[key])) {
-          formData.append(key, JSON.stringify(hotelData[key]));
-        } else {
-          formData.append(key, hotelData[key]);
-        }
-      });
-      // Append each file
-      files.forEach(file => {
-        formData.append('images', file);
-      });
-      const response = await axios.post(API_URL, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      return response.data;
-    }
-    // Otherwise send as regular JSON
-    const response = await axios.post(API_URL, hotelData);
+    const formData = new FormData();
+    Object.keys(hotelData).forEach(key => {
+      if (key === 'ownerId' && !hotelData[key]) return;
+      if (Array.isArray(hotelData[key])) {
+        formData.append(key, JSON.stringify(hotelData[key]));
+      } else if (hotelData[key] !== undefined && hotelData[key] !== null) {
+        formData.append(key, hotelData[key]);
+      }
+    });
+    files.forEach(file => formData.append('images', file));
+    const response = await axios.post(API_URL, formData);
     return response.data;
   },
 
   updateHotel: async (id, hotelData, files = []) => {
-    // If there are files to upload, use FormData
-    if (files.length > 0) {
-      const formData = new FormData();
-      // Append all hotel data fields
-      Object.keys(hotelData).forEach(key => {
-        if (Array.isArray(hotelData[key])) {
-          formData.append(key, JSON.stringify(hotelData[key]));
-        } else {
-          formData.append(key, hotelData[key]);
-        }
-      });
-      // Append each file
-      files.forEach(file => {
-        formData.append('images', file);
-      });
-      const response = await axios.put(`${API_URL}/${id}`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' }
-      });
-      return response.data;
-    }
-    // Otherwise send as regular JSON
-    const response = await axios.put(`${API_URL}/${id}`, hotelData);
+    const formData = new FormData();
+    Object.keys(hotelData).forEach(key => {
+      if (key === 'ownerId' && !hotelData[key]) return;
+      if (Array.isArray(hotelData[key])) {
+        formData.append(key, JSON.stringify(hotelData[key]));
+      } else if (hotelData[key] !== undefined && hotelData[key] !== null) {
+        formData.append(key, hotelData[key]);
+      }
+    });
+    files.forEach(file => formData.append('images', file));
+    const response = await axios.put(`${API_URL}/${id}`, formData);
     return response.data;
   },
 
@@ -81,6 +59,16 @@ export const hotelService = {
 
   getPopularHotels: async () => {
     const response = await axios.get(`${API_URL}/popular`);
+    return response.data;
+  },
+
+  getCitiesByState: async (state) => {
+    const response = await axios.get(`${API_URL}/cities/${encodeURIComponent(state)}`);
+    return response.data;
+  },
+
+  getAllStates: async () => {
+    const response = await axios.get(`${API_URL}/states`);
     return response.data;
   },
 

@@ -1,5 +1,9 @@
 const jwt = require('jsonwebtoken');
+const mongoose = require('mongoose');
 const User = require('../models/User');
+
+// Validate MongoDB ObjectId
+exports.validateObjectId = (id) => mongoose.isValidObjectId(id);
 
 // Protect routes - verify token
 exports.protect = async (req, res, next) => {

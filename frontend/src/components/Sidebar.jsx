@@ -1,134 +1,135 @@
 import { Link, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import {
-  FiHome, FiBook, FiMapPin, FiUsers, FiStar, FiPlus,
-  FiGrid, FiLogOut, FiMessageSquare, FiUserPlus, FiTag,
-  FiFileText, FiHeart, FiSettings, FiDollarSign
-} from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
 import { useAuth } from '../context/AuthContext';
+import { FiHome, FiBook, FiMapPin, FiUsers, FiStar, FiPlus, FiGrid, FiLogOut, FiMessageSquare, FiUserPlus, FiTag, FiFileText, FiHeart, FiSettings, FiDollarSign } from 'react-icons/fi';
+import { MdHotel } from 'react-icons/md';
 
 const Sidebar = ({ role }) => {
   const location = useLocation();
   const { logout, user } = useAuth();
 
-  const partnerLinks = [
-    { section: 'Overview', items: [
-      { path: '/partner/dashboard', label: 'Dashboard', icon: FiHome },
-    ]},
-    { section: 'Hotels', items: [
-      { path: '/partner/hotels', label: 'My Hotels', icon: FiGrid },
-      { path: '/partner/add-hotel', label: 'Add Hotel', icon: FiPlus },
-    ]},
-    { section: 'Bookings', items: [
-      { path: '/partner/bookings', label: 'Hotel Bookings', icon: FiBook },
-      { path: '/partner/my-bookings', label: 'My Bookings', icon: FiHeart },
-    ]},
-    { section: 'More', items: [
-      { path: '/partner/feedback', label: 'Feedback', icon: FiMessageSquare },
-      { path: '/partner/payments', label: 'Payments', icon: FiDollarSign },
-      { path: '/partner/reports', label: 'Reports', icon: FiFileText },
-    ]},
-  ];
-
   const adminLinks = [
-    { section: 'Overview', items: [
+    { section: 'Overview', color: 'text-blue-500', items: [
       { path: '/admin/dashboard', label: 'Dashboard', icon: FiHome },
     ]},
-    { section: 'Management', items: [
-      { path: '/admin/users', label: 'Users', icon: FiUsers },
-      { path: '/admin/partners', label: 'Partners', icon: FiStar },
-      { path: '/admin/hotels', label: 'Hotels', icon: FiMapPin },
+    { section: 'Management', color: 'text-violet-500', items: [
+      { path: '/admin/users',     label: 'Users',     icon: FiUsers },
+      { path: '/admin/partners',  label: 'Partners',  icon: FiUsers },
+      { path: '/admin/hotels',    label: 'Hotels',    icon: FiGrid },
+      { path: '/admin/rooms',    label: 'Rooms',     icon: FiGrid },
       { path: '/admin/add-hotel', label: 'Add Hotel', icon: FiPlus },
     ]},
-    { section: 'Bookings', items: [
-      { path: '/admin/bookings', label: 'All Bookings', icon: FiBook },
-      { path: '/admin/my-bookings', label: 'My Bookings', icon: FiHeart },
+    { section: 'Bookings & Finance', color: 'text-emerald-500', items: [
+      { path: '/admin/bookings',  label: 'Bookings',  icon: FiBook },
+      { path: '/admin/payments',  label: 'Payments',  icon: FiDollarSign },
+      { path: '/admin/coupons',   label: 'Coupons',   icon: FiTag },
+      { path: '/admin/reports',   label: 'Reports',   icon: FiFileText },
     ]},
-    { section: 'Content', items: [
-      { path: '/admin/reviews', label: 'Reviews', icon: FiStar },
-      { path: '/admin/feedback', label: 'Feedback', icon: FiMessageSquare },
-      { path: '/admin/coupons', label: 'Coupons', icon: FiTag },
-      { path: '/admin/payments', label: 'Payments', icon: FiDollarSign },
-      { path: '/admin/reports', label: 'Reports', icon: FiFileText },
-      { path: '/admin/add-user', label: 'Add User', icon: FiUserPlus },
+    { section: 'Content', color: 'text-amber-500', items: [
+      { path: '/admin/reviews',   label: 'Reviews',   icon: FiStar },
+      { path: '/admin/feedback',  label: 'Feedback',  icon: FiMessageSquare },
+      { path: '/admin/add-user',  label: 'Add User',  icon: FiUserPlus },
+      { path: '/admin/profile',   label: 'Profile',   icon: FiSettings },
     ]},
   ];
 
-  const sections = role === 'admin' ? adminLinks : partnerLinks;
+  const partnerLinks = [
+    { section: 'Overview', color: 'text-blue-500', items: [
+      { path: '/partner/dashboard', label: 'Dashboard', icon: FiHome },
+    ]},
+    { section: 'Hotels', color: 'text-emerald-500', items: [
+      { path: '/partner/hotels',    label: 'My Hotels', icon: FiGrid },
+      { path: '/partner/rooms',     label: 'Rooms',     icon: FiGrid },
+      { path: '/partner/add-hotel', label: 'Add Hotel', icon: FiPlus },
+    ]},
+    { section: 'Business', color: 'text-amber-500', items: [
+      { path: '/partner/bookings',  label: 'Bookings',  icon: FiBook },
+      { path: '/partner/payments',  label: 'Payments',  icon: FiDollarSign },
+      { path: '/partner/reports',   label: 'Reports',   icon: FiFileText },
+    ]},
+    { section: 'Account', color: 'text-violet-500', items: [
+      { path: '/partner/feedback',  label: 'Feedback',  icon: FiMessageSquare },
+      { path: '/partner/profile',   label: 'Profile',   icon: FiSettings },
+    ]},
+  ];
+
+  const userLinks = [
+    { section: 'Menu', color: 'text-primary-500', items: [
+      { path: '/user/dashboard', label: 'Dashboard', icon: FiHome },
+      { path: '/user/bookings',  label: 'My Bookings', icon: FiBook },
+      { path: '/user/favorites', label: 'Favorites',   icon: FiHeart },
+      { path: '/user/payments',  label: 'Payments',    icon: FiDollarSign },
+      { path: '/user/feedback',  label: 'Feedback',    icon: FiMessageSquare },
+      { path: '/user/profile',   label: 'Profile',     icon: FiSettings },
+    ]},
+  ];
+
+  const sections = role === 'admin' ? adminLinks : role === 'partner' ? partnerLinks : userLinks;
+
+  const roleConfig = {
+    admin:   { badge: 'bg-red-100 text-red-700',         label: 'Admin Panel' },
+    partner: { badge: 'bg-amber-100 text-amber-700',     label: 'Partner Panel' },
+    user:    { badge: 'bg-emerald-100 text-emerald-700', label: 'User Panel' },
+  };
+  const rc = roleConfig[role] || { badge: 'bg-slate-100 text-slate-600', label: 'Panel' };
 
   return (
-    <div className="bg-gray-900 min-h-screen w-64 fixed left-0 top-0 flex flex-col">
+    <div className="w-60 bg-white border-r border-slate-200 h-screen fixed left-0 top-0 flex flex-col z-40"
+      style={{ boxShadow: '2px 0 12px rgba(0,0,0,0.04)' }}>
+
       {/* Logo */}
-      <div className="px-5 py-5 border-b border-gray-800">
+      <div className="px-5 py-4 border-b border-slate-100">
         <Link to="/" className="flex items-center gap-2.5">
-          <div className="w-9 h-9 bg-gradient-to-br from-indigo-500 to-violet-600 rounded-xl flex items-center justify-center shadow-lg shadow-indigo-900/50">
-            <MdHotel className="text-white text-lg" />
+          <div className="w-8 h-8 rounded-lg flex items-center justify-center"
+            style={{ background: 'linear-gradient(135deg, #2563eb, #1d4ed8)' }}>
+            <MdHotel className="text-white text-base" />
           </div>
           <div>
-            <span className="text-white font-bold text-lg leading-none block">StayEase</span>
-            <span className="text-gray-500 text-xs capitalize">{role} Panel</span>
+            <span className="font-black text-slate-800 text-sm tracking-tight">HotelHub</span>
+            <p className="text-[9px] font-semibold text-primary-500 uppercase tracking-widest leading-none">India</p>
           </div>
         </Link>
       </div>
 
-      {/* User Info */}
-      <div className="px-4 py-3 border-b border-gray-800">
-        <div className="flex items-center gap-3 px-2 py-2 rounded-xl bg-gray-800/50">
-          <div className="w-8 h-8 bg-gradient-to-br from-indigo-400 to-violet-500 rounded-full flex items-center justify-center flex-shrink-0">
-            <span className="text-white text-sm font-bold">{user?.name?.charAt(0).toUpperCase()}</span>
-          </div>
-          <div className="min-w-0">
-            <p className="text-white text-sm font-semibold truncate">{user?.name}</p>
-            <p className="text-gray-400 text-xs truncate">{user?.email}</p>
+      {/* User card */}
+      <div className="mx-3 mt-3 mb-1 rounded-xl p-3 border border-slate-100"
+        style={{ background: 'linear-gradient(135deg, #f8fafc, #f1f5f9)' }}>
+        <div className="flex items-center gap-2.5">
+          <div className="avatar avatar-sm flex-shrink-0">{user?.name?.charAt(0).toUpperCase()}</div>
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-slate-800 truncate leading-tight">{user?.name}</p>
+            <span className={`text-xs font-semibold px-1.5 py-0.5 rounded-full capitalize ${rc.badge}`}>{rc.label}</span>
           </div>
         </div>
       </div>
 
       {/* Nav */}
-      <div className="flex-1 overflow-y-auto px-3 py-3 space-y-4">
+      <nav className="flex-1 overflow-y-auto px-3 py-2 space-y-4">
         {sections.map((section) => (
           <div key={section.section}>
-            <p className="text-gray-500 text-xs font-semibold uppercase tracking-wider px-3 mb-1.5">{section.section}</p>
-            <div className="space-y-0.5">
-              {section.items.map((link) => {
-                const Icon = link.icon;
-                const isActive = location.pathname === link.path;
-                return (
-                  <Link
-                    key={link.path}
-                    to={link.path}
-                    className={`relative flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium transition-all duration-200 group ${
-                      isActive
-                        ? 'bg-indigo-600 text-white shadow-lg shadow-indigo-900/40'
-                        : 'text-gray-400 hover:bg-gray-800 hover:text-white'
-                    }`}
-                  >
-                    {isActive && (
-                      <motion.div
-                        layoutId="activeNav"
-                        className="absolute inset-0 bg-indigo-600 rounded-xl"
-                        transition={{ type: 'spring', stiffness: 400, damping: 30 }}
-                      />
-                    )}
-                    <Icon size={16} className="relative z-10 flex-shrink-0" />
-                    <span className="relative z-10">{link.label}</span>
-                  </Link>
-                );
-              })}
-            </div>
+            <p className={`text-[10px] font-bold uppercase tracking-widest px-3 mb-1.5 ${section.color}`}>
+              {section.section}
+            </p>
+            {section.items.map((link) => {
+              const Icon = link.icon;
+              const active = location.pathname === link.path;
+              return (
+                <Link key={link.path} to={link.path}
+                  className={`nav-link mb-0.5 ${active ? 'nav-link-active' : ''}`}>
+                  <Icon size={15} className={`flex-shrink-0 ${active ? 'text-primary-600' : 'text-slate-400'}`} />
+                  <span>{link.label}</span>
+                  {active && <span className="ml-auto w-1.5 h-1.5 rounded-full bg-primary-500" />}
+                </Link>
+              );
+            })}
           </div>
         ))}
-      </div>
+      </nav>
 
       {/* Logout */}
-      <div className="px-3 py-4 border-t border-gray-800">
-        <button
-          onClick={logout}
-          className="w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-sm font-medium text-gray-400 hover:bg-red-900/30 hover:text-red-400 transition-all duration-200"
-        >
-          <FiLogOut size={16} />
-          <span>Sign Out</span>
+      <div className="px-3 py-3 border-t border-slate-100">
+        <button onClick={() => { logout(); window.location.href = '/login'; }}
+          className="nav-link w-full text-red-500 hover:bg-red-50 hover:text-red-600 font-semibold">
+          <FiLogOut size={15} /> Sign Out
         </button>
       </div>
     </div>

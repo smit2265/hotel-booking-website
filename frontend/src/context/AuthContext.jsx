@@ -27,8 +27,7 @@ export const AuthProvider = ({ children }) => {
     try {
       const response = await axios.get('/api/auth/me');
       setUser(response.data.user);
-    } catch (error) {
-      console.error('Error fetching user:', error);
+    } catch {
       localStorage.removeItem('token');
       setToken(null);
       setUser(null);

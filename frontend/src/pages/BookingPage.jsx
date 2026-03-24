@@ -1,34 +1,23 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
-import { motion } from 'framer-motion';
-import { FiCalendar, FiUser, FiMapPin, FiCreditCard, FiCheck, FiShield, FiAlertCircle, FiTag, FiX } from 'react-icons/fi';
-import { bookingService } from '../services/bookingService';
 import couponService from '../services/couponService';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import PaymentModal from '../components/PaymentModal';
-import useKeyboard from '../hooks/useKeyboard';
+import { FiTag, FiCheck, FiX, FiCalendar, FiUser, FiMail, FiPhone, FiMapPin } from 'react-icons/fi';
 
 const BookingPage = () => {
   const { id } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const { user } = useAuth();
+
   const [showPaymentModal, setShowPaymentModal] = useState(false);
-  const [pendingBooking, setPendingBooking] = useState(null);
+  const [bookingPayload, setBookingPayload] = useState(null);
   const [bookingData, setBookingData] = useState({
-    hotel: null,
-    room: null,
-    checkIn: '',
-    checkOut: '',
-    rooms: 1,
-    guestDetails: {
-      name: '',
-      email: '',
-      phone: ''
-    }
+    hotel: null, room: null, checkIn: '', checkOut: '', rooms: 1,
+    guestDetails: { name: '', email: '', phone: '' }
   });
-  const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [success, setSuccess] = useState(false);
   const [couponCode, setCouponCode] = useState('');
@@ -36,9 +25,8 @@ const BookingPage = () => {
   const [couponError, setCouponError] = useState('');
   const [applyingCoupon, setApplyingCoupon] = useState(false);
 
-  useKeyboard({ Escape: () => setShowPaymentModal(false) }, showPaymentModal);
-
   useEffect(() => {
+    if (!user) { navigate('/login', { state: { from: `/hotels/${id}` } }); return; }
     if (location.state) {
       setBookingData(prev => ({
         ...prev,
@@ -47,15 +35,9 @@ const BookingPage = () => {
         checkIn: location.state.bookingData.checkIn,
         checkOut: location.state.bookingData.checkOut,
         rooms: location.state.bookingData.rooms,
-        guestDetails: {
-          name: user?.name || '',
-          email: user?.email || '',
-          phone: user?.phone || ''
-        }
+        guestDetails: { name: user?.name || '', email: user?.email || '', phone: user?.phone || '' }
       }));
-    } else {
-      navigate('/hotels');
-    }
+    } else { navigate('/hotels'); }
   }, [location.state, user, navigate]);
 
   const calculateTotal = () => {
@@ -67,452 +49,186 @@ const BookingPage = () => {
   const calculateDiscount = () => {
     if (!appliedCoupon) return 0;
     const total = calculateTotal();
-    if (appliedCoupon.discountType === 'percentage') {
-      return (total * appliedCoupon.discountValue) / 100;
-    }
-    return appliedCoupon.discountValue;
+    return appliedCoupon.discountType === 'percentage' ? (total * appliedCoupon.discountValue) / 100 : appliedCoupon.discountValue;
   };
 
-  const calculateFinalTotal = () => {
-    return calculateTotal() - calculateDiscount();
-  };
-
-  // Sample coupons for demo
-  const availableCoupons = [
-    { code: 'FIRST20', discountType: 'percentage', discountValue: 20, description: '20% Off on first booking' },
-    { code: 'SAVE10', discountType: 'fixed', discountValue: 500, description: '₹500 Off on bookings above ₹3000' },
-    { code: 'WEEKEND25', discountType: 'percentage', discountValue: 25, description: '25% Off on weekend bookings' },
-    { code: 'HOTEL100', discountType: 'fixed', discountValue: 1000, description: '₹1000 Off on hotel bookings' }
-  ];
+  const calculateFinalTotal = () => calculateTotal() - calculateDiscount();
 
   const applyCoupon = async () => {
-    setCouponError('');
-    setApplyingCoupon(true);
-    
+    setCouponError(''); setApplyingCoupon(true);
     try {
-      const response = await couponService.validateCoupon(couponCode, calculateTotal(), user?._id);
-      
-      if (response.success) {
-        setAppliedCoupon(response.coupon);
-      } else {
-        setCouponError(response.message);
-      }
-    } catch (err) {
-      setCouponError(err.message || 'Failed to apply coupon');
-    } finally {
-      setApplyingCoupon(false);
-    }
-  };
-
-  const removeCoupon = () => {
-    setAppliedCoupon(null);
-    setCouponCode('');
+      const res = await couponService.validateCoupon(couponCode, calculateTotal());
+      if (res.success) setAppliedCoupon(res.coupon);
+      else setCouponError(res.message);
+    } catch (err) { setCouponError(err.message || 'Failed to apply coupon'); }
+    finally { setApplyingCoupon(false); }
   };
 
   const handleSubmit = async (e) => {
-    e.preventDefault();
-    setError('');
-    setLoading(true);
-
-    try {
-      const bookingPayload = {
-        hotelId: id,
-        roomId: bookingData.room._id,
-        checkIn: bookingData.checkIn,
-        checkOut: bookingData.checkOut,
-        numberOfRooms: bookingData.rooms,
-        totalPrice: calculateFinalTotal(),
-        originalPrice: calculateTotal(),
-        guestDetails: bookingData.guestDetails
-      };
-
-      // Add coupon info if applied
-      if (appliedCoupon) {
-        bookingPayload.couponCode = appliedCoupon.code;
-        bookingPayload.discount = appliedCoupon.discount;
-      }
-
-      // Create booking first (with pending payment status)
-      const response = await bookingService.createBooking(bookingPayload);
-      
-      // Attach guestDetails for Razorpay prefill (not always populated in response)
-      setPendingBooking({ ...response.booking, guestDetails: bookingPayload.guestDetails });
-      setShowPaymentModal(true);
-    } catch (err) {
-      setError(err.response?.data?.message || 'Booking failed. Please try again.');
-    } finally {
-      setLoading(false);
-    }
+    e.preventDefault(); setError('');
+    if (!bookingData.checkIn || !bookingData.checkOut) { setError('Please select check-in and check-out dates'); return; }
+    if (new Date(bookingData.checkOut) <= new Date(bookingData.checkIn)) { setError('Check-out must be after check-in'); return; }
+    const payload = {
+      hotelId: id, roomId: bookingData.room._id,
+      checkIn: bookingData.checkIn, checkOut: bookingData.checkOut,
+      numberOfRooms: bookingData.rooms,
+      numberOfGuests: bookingData.rooms * (bookingData.room.maxGuests || 1),
+      totalPrice: calculateFinalTotal(), originalPrice: calculateTotal(),
+      guestDetails: { name: bookingData.guestDetails.name.trim(), email: bookingData.guestDetails.email.trim(), phone: bookingData.guestDetails.phone.trim() }
+    };
+    if (appliedCoupon) { payload.couponCode = appliedCoupon.code; payload.discount = calculateDiscount(); }
+    setBookingPayload(payload);
+    setShowPaymentModal(true);
   };
 
-  const handlePaymentSuccess = (paymentDetails) => {
-    setShowPaymentModal(false);
-    setSuccess(true);
-  };
+  const nights = bookingData.checkIn && bookingData.checkOut
+    ? Math.ceil((new Date(bookingData.checkOut) - new Date(bookingData.checkIn)) / (1000 * 60 * 60 * 24)) : 0;
 
-  const handlePaymentError = (error) => {
-    setError('Payment failed. Please try again.');
-    setShowPaymentModal(false);
-  };
+  if (!bookingData.hotel) return (
+    <div className="min-h-screen bg-slate-50"><Navbar />
+      <div className="flex items-center justify-center min-h-64">
+        <div className="w-10 h-10 border-4 border-primary-200 border-t-primary-600 rounded-full animate-spin" />
+      </div>
+    </div>
+  );
 
-  if (!bookingData.hotel) {
-    return <div>Loading...</div>;
-  }
-
-  if (success) {
-    return (
-      <div className="min-h-screen bg-gray-50">
-        <Navbar />
-        <div className="max-w-2xl mx-auto px-4 py-16">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.8 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white rounded-2xl shadow-xl p-8 text-center"
-          >
-            <div className="w-20 h-20 bg-green-100 rounded-full flex items-center justify-center mx-auto mb-6">
-              <FiCheck className="text-4xl text-green-600" />
-            </div>
-            <h2 className="text-3xl font-bold text-gray-800 mb-4">Booking Confirmed!</h2>
-            <p className="text-gray-600 mb-8">
-              Your booking has been successfully placed. You will receive a confirmation email shortly.
-            </p>
-            <div className="space-y-3">
-              <button
-                onClick={() => navigate('/user/bookings')}
-                className="btn btn-primary w-full"
-              >
-                View My Bookings
-              </button>
-              <button
-                onClick={() => navigate('/')}
-                className="btn btn-outline w-full"
-              >
-                Back to Home
-              </button>
-            </div>
-          </motion.div>
+  if (success) return (
+    <div className="min-h-screen bg-slate-50"><Navbar />
+      <div className="max-w-lg mx-auto px-4 py-20 text-center">
+        <div className="card p-10">
+          <div className="w-16 h-16 bg-emerald-100 text-emerald-600 rounded-full flex items-center justify-center mx-auto mb-5">
+            <FiCheck size={28} />
+          </div>
+          <h2 className="text-2xl font-bold text-slate-800 mb-3">Booking Confirmed!</h2>
+          <p className="text-slate-500 mb-8">Your booking has been confirmed. Details have been sent to your email.</p>
+          <div className="flex gap-3 justify-center">
+            <button className="btn btn-primary" onClick={() => navigate('/user/bookings')}>View My Bookings</button>
+            <button className="btn btn-secondary" onClick={() => navigate('/')}>Go to Home</button>
+          </div>
         </div>
       </div>
-    );
-  }
-
-  const nights = bookingData.checkIn && bookingData.checkOut 
-    ? Math.ceil((new Date(bookingData.checkOut) - new Date(bookingData.checkIn)) / (1000 * 60 * 60 * 24))
-    : 0;
+    </div>
+  );
 
   return (
-    <div className="min-h-screen bg-gray-50">
+    <div className="min-h-screen bg-slate-50">
       <Navbar />
-      
-      <div className="max-w-6xl mx-auto px-4 py-8">
-        <h1 className="text-3xl font-bold text-gray-800 mb-8">Complete Your Booking</h1>
+      <div className="max-w-5xl mx-auto px-4 sm:px-6 py-8">
+        <h1 className="page-title mb-6">Complete Your Booking</h1>
 
-        <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-          {/* Booking Form */}
-          <div className="lg:col-span-2">
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              className="bg-white rounded-xl shadow-lg p-6"
-            >
-              <h2 className="text-xl font-semibold mb-6">Guest Details</h2>
-              
+        <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+          {/* Form */}
+          <div className="lg:col-span-2 space-y-5">
+            <div className="card p-6">
+              <h2 className="section-header">Guest Details</h2>
               {error && (
-                <div className="mb-4 p-4 bg-red-50 border border-red-200 text-red-600 rounded-lg">
-                  {error}
+                <div className="flex items-center gap-2 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm mb-4">
+                  <FiX size={15} /> {error}
                 </div>
               )}
-
               <form onSubmit={handleSubmit} className="space-y-4">
-                <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-                  <div>
-                    <label className="label">Full Name</label>
-                    <input
-                      type="text"
-                      className="input"
-                      value={bookingData.guestDetails.name}
-                      onChange={(e) => setBookingData({
-                        ...bookingData,
-                        guestDetails: { ...bookingData.guestDetails, name: e.target.value }
-                      })}
-                      required
-                    />
-                  </div>
-                  <div>
-                    <label className="label">Email</label>
-                    <input
-                      type="email"
-                      className="input"
-                      value={bookingData.guestDetails.email}
-                      onChange={(e) => setBookingData({
-                        ...bookingData,
-                        guestDetails: { ...bookingData.guestDetails, email: e.target.value }
-                      })}
-                      required
-                    />
-                  </div>
-                </div>
-
                 <div>
-                  <label className="label">Phone Number</label>
-                  <input
-                    type="tel"
-                    className="input"
-                    value={bookingData.guestDetails.phone}
-                    onChange={(e) => setBookingData({
-                      ...bookingData,
-                      guestDetails: { ...bookingData.guestDetails, phone: e.target.value }
-                    })}
-                    required
-                  />
+                  <label className="label flex items-center gap-1.5"><FiUser size={13} /> Full Name</label>
+                  <input type="text" className="input" required value={bookingData.guestDetails.name}
+                    onChange={e => setBookingData({ ...bookingData, guestDetails: { ...bookingData.guestDetails, name: e.target.value } })} />
+                </div>
+                <div>
+                  <label className="label flex items-center gap-1.5"><FiMail size={13} /> Email</label>
+                  <input type="email" className="input" required value={bookingData.guestDetails.email}
+                    onChange={e => setBookingData({ ...bookingData, guestDetails: { ...bookingData.guestDetails, email: e.target.value } })} />
+                </div>
+                <div>
+                  <label className="label flex items-center gap-1.5"><FiPhone size={13} /> Phone Number</label>
+                  <input type="tel" className="input" required value={bookingData.guestDetails.phone}
+                    onChange={e => setBookingData({ ...bookingData, guestDetails: { ...bookingData.guestDetails, phone: e.target.value } })} />
                 </div>
 
-                <div className="border-t pt-6 mt-6">
-                  <h3 className="text-lg font-semibold mb-4 flex items-center">
-                    <FiCreditCard className="mr-2" /> Payment Details
-                  </h3>
-                  <div className="p-4 bg-green-50 rounded-lg mb-4">
-                    <p className="text-sm text-green-700 font-medium">
-                      🔒 Secure payment powered by Razorpay
-                    </p>
-                    <p className="text-xs text-green-600 mt-1">
-                      You will be able to select payment method after clicking Book Now
-                    </p>
-                  </div>
-                  <div className="grid grid-cols-2 gap-4">
-                    <div className="flex items-center justify-center p-3 border rounded-lg bg-gray-50">
-                      <span className="text-2xl mr-2">💳</span>
-                      <span className="text-sm font-medium">Card</span>
-                    </div>
-                    <div className="flex items-center justify-center p-3 border rounded-lg bg-gray-50">
-                      <span className="text-2xl mr-2">📱</span>
-                      <span className="text-sm font-medium">UPI</span>
-                    </div>
-                    <div className="flex items-center justify-center p-3 border rounded-lg bg-gray-50">
-                      <span className="text-2xl mr-2">🏦</span>
-                      <span className="text-sm font-medium">Net Banking</span>
-                    </div>
-                    <div className="flex items-center justify-center p-3 border rounded-lg bg-gray-50">
-                      <span className="text-2xl mr-2">👛</span>
-                      <span className="text-sm font-medium">Wallet</span>
-                    </div>
-                  </div>
+                <div className="bg-amber-50 border border-amber-200 rounded-xl p-4 text-sm text-amber-800 space-y-1">
+                  <p className="font-semibold mb-2">Cancellation Policy</p>
+                  <p>• Free cancellation if cancelled 48+ hours before check-in</p>
+                  <p>• 50% charge for cancellation between 24–48 hours</p>
+                  <p>• No refund for cancellation within 24 hours</p>
                 </div>
 
-                {/* Refund Policy Section */}
-                <div className="border-t pt-6 mt-6">
-                  <h3 className="text-lg font-semibold flex items-center mb-4">
-                    <FiShield className="mr-2" /> Refund Policy
-                  </h3>
-                  
-                  {/* Refund Policy - Always Visible */}
-                  <motion.div 
-                    initial={{ opacity: 1, height: 'auto' }}
-                    className="mt-4 p-4 bg-blue-50 rounded-lg"
-                  >
-                      <div className="space-y-3 text-sm text-gray-700">
-                        <div className="flex items-start gap-2">
-                          <FiAlertCircle className="mt-1 text-blue-500 flex-shrink-0" />
-                          <p><strong>Free Cancellation:</strong> Cancel up to 24 hours before check-in for a full refund.</p>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <FiAlertCircle className="mt-1 text-blue-500 flex-shrink-0" />
-                          <p><strong>Partial Refund:</strong> Cancel between 24-48 hours before check-in for a 50% refund.</p>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <FiAlertCircle className="mt-1 text-blue-500 flex-shrink-0" />
-                          <p><strong>No Refund:</strong> Cancellations made less than 24 hours before check-in are non-refundable.</p>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <FiAlertCircle className="mt-1 text-blue-500 flex-shrink-0" />
-                          <p><strong>No-Show:</strong> If you don't check in, the full booking amount is non-refundable.</p>
-                        </div>
-                        <div className="flex items-start gap-2">
-                          <FiAlertCircle className="mt-1 text-blue-500 flex-shrink-0" />
-                          <p><strong>Early Check-out:</strong> No refund for early departures once check-in is completed.</p>
-                        </div>
-                      </div>
-                      <div className="mt-4 p-3 bg-white rounded-lg border border-blue-100">
-                        <p className="text-xs text-gray-500">
-                          <strong>Note:</strong> Refunds are processed within 5-7 business days to your original payment method.
-                          In case of special circumstances, please contact our support team.
-                        </p>
-                      </div>
-                    </motion.div>
-                  </div>
-
-                <button
-                  type="submit"
-                  disabled={loading}
-                  className="btn btn-primary w-full py-3 mt-6"
-                >
-                  {loading ? 'Processing...' : `Confirm Booking - ₹${calculateFinalTotal().toLocaleString('en-IN')}`}
+                <button type="submit" className="btn btn-primary btn-lg w-full">
+                  Proceed to Payment — ₹{calculateFinalTotal().toLocaleString('en-IN')}
                 </button>
               </form>
-            </motion.div>
+            </div>
           </div>
 
-          {/* Booking Summary */}
-          <div>
-            <motion.div
-              initial={{ opacity: 0, y: 20 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ delay: 0.1 }}
-              className="bg-white rounded-xl shadow-lg p-6 sticky top-24"
-            >
-              <h2 className="text-xl font-semibold mb-4">Booking Summary</h2>
-              
-              <div className="space-y-4">
-                <div className="h-40 rounded-lg overflow-hidden">
-                  <img
-                    src={bookingData.hotel.images?.[0] || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=500'}
-                    alt={bookingData.hotel.name}
-                    className="w-full h-full object-cover"
-                  />
-                </div>
+          {/* Summary */}
+          <div className="space-y-4">
+            <div className="card overflow-hidden">
+              <div className="h-36 overflow-hidden">
+                <img src={bookingData.hotel.images?.[0] || 'https://images.unsplash.com/photo-1542314831-068cd1dbfeeb?w=400'}
+                  alt={bookingData.hotel.name} className="w-full h-full object-cover" />
+              </div>
+              <div className="p-5">
+                <h3 className="font-bold text-slate-800 mb-1">{bookingData.hotel.name}</h3>
+                <p className="text-slate-500 text-sm flex items-center gap-1 mb-4"><FiMapPin size={12} />{bookingData.hotel.location}</p>
 
-                <div>
-                  <h3 className="font-semibold text-lg">{bookingData.hotel.name}</h3>
-                  <div className="flex items-center text-gray-600 text-sm mt-1">
-                    <FiMapPin className="mr-1" />
-                    {bookingData.hotel.location}
-                  </div>
-                </div>
-
-                <div className="border-t pt-4">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-gray-600">Check-in</span>
-                    <span className="font-medium">{bookingData.checkIn}</span>
-                  </div>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-gray-600">Check-out</span>
-                    <span className="font-medium">{bookingData.checkOut}</span>
-                  </div>
-
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-gray-600">Rooms</span>
-                    <span className="font-medium">{bookingData.rooms}</span>
-                  </div>
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-gray-600">Room Type</span>
-                    <span className="font-medium capitalize">{bookingData.room?.roomType}</span>
-                  </div>
-                </div>
-
-                <div className="border-t pt-4">
-                  <div className="flex justify-between items-center mb-2">
-                    <span className="text-gray-600">
-                      ₹{bookingData.room?.price.toLocaleString('en-IN')} x {nights} nights x {bookingData.rooms} rooms
-                    </span>
-                  </div>
-
-                  {/* Coupon Section */}
-                  {!appliedCoupon ? (
-                    <div className="mb-4">
-                      <label className="text-sm text-gray-600 mb-2 block">Have a coupon?</label>
-                      <div className="flex gap-2">
-                        <input
-                          type="text"
-                          className="input flex-1"
-                          placeholder="Enter coupon code"
-                          value={couponCode}
-                          onChange={(e) => setCouponCode(e.target.value.toUpperCase())}
-                          onKeyDown={(e) => e.key === 'Enter' && couponCode && (e.preventDefault(), applyCoupon())}
-                        />
-                        <button
-                          type="button"
-                          onClick={applyCoupon}
-                          disabled={!couponCode}
-                          className="btn bg-primary-600 text-white px-4"
-                        >
-                          Apply
-                        </button>
-                      </div>
-                      {couponError && <p className="text-red-500 text-xs mt-1">{couponError}</p>}
-                      
-                      {/* Available Coupons */}
-                      <div className="mt-3">
-                        <p className="text-xs text-gray-500 mb-2">Available coupons:</p>
-                        <div className="flex flex-wrap gap-2">
-                          {availableCoupons.map((coupon) => (
-                            <button
-                              key={coupon.code}
-                              type="button"
-                              onClick={() => {
-                                setCouponCode(coupon.code);
-                                setCouponError('');
-                              }}
-                              className="text-xs bg-gray-100 hover:bg-gray-200 px-2 py-1 rounded border border-gray-300"
-                            >
-                              {coupon.code}
-                            </button>
-                          ))}
-                        </div>
-                      </div>
+                <div className="space-y-2 text-sm">
+                  {[
+                    ['Room Type', <span className="capitalize">{bookingData.room?.roomType}</span>],
+                    ['Check-in', bookingData.checkIn ? new Date(bookingData.checkIn).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'],
+                    ['Check-out', bookingData.checkOut ? new Date(bookingData.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'],
+                    ['Nights', nights || '—'],
+                    ['Rooms', bookingData.rooms],
+                    ['Price/Night', `₹${bookingData.room?.price?.toLocaleString('en-IN')}`],
+                  ].map(([label, val], i) => (
+                    <div key={i} className="flex justify-between text-slate-600">
+                      <span className="text-slate-400">{label}</span>
+                      <span className="font-medium">{val}</span>
                     </div>
-                  ) : (
-                    <div className="mb-4 p-3 bg-green-50 rounded-lg border border-green-200">
-                      <div className="flex items-center justify-between">
-                        <div className="flex items-center gap-2">
-                          <FiTag className="text-green-600" />
-                          <span className="text-sm font-medium text-green-700">
-                            {appliedCoupon.code} applied!
-                          </span>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={removeCoupon}
-                          className="text-red-500 hover:text-red-700"
-                        >
-                          <FiX />
-                        </button>
-                      </div>
-                      <p className="text-xs text-green-600 mt-1">
-                        {appliedCoupon.discountType === 'percentage' 
-                          ? `${appliedCoupon.discountValue}% off` 
-                          : `₹${appliedCoupon.discountValue} off`
-                        } - You save ₹{calculateDiscount().toLocaleString('en-IN')}
-                      </p>
-                    </div>
-                  )}
-
+                  ))}
                   {appliedCoupon && (
-                    <div className="flex justify-between items-center mb-2 text-green-600">
+                    <div className="flex justify-between text-emerald-600 font-medium">
                       <span>Discount</span>
                       <span>-₹{calculateDiscount().toLocaleString('en-IN')}</span>
                     </div>
                   )}
-                  
-                  <div className="flex justify-between items-center pt-2 border-t">
-                    <span className="font-semibold text-lg">Total</span>
-                    <div className="text-right">
-                      {appliedCoupon && (
-                        <span className="text-sm text-gray-400 line-through mr-2">
-                          ₹{calculateTotal().toLocaleString('en-IN')}
-                        </span>
-                      )}
-                      <span className="font-bold text-2xl text-primary-600">₹{calculateFinalTotal().toLocaleString('en-IN')}</span>
-                    </div>
+                  <div className="flex justify-between font-bold text-slate-800 pt-3 border-t border-slate-100 text-base">
+                    <span>Total</span>
+                    <span>₹{calculateFinalTotal().toLocaleString('en-IN')}</span>
                   </div>
                 </div>
               </div>
-            </motion.div>
+            </div>
+
+            {/* Coupon */}
+            <div className="card p-5">
+              <h3 className="section-header"><FiTag size={14} /> Coupon Code</h3>
+              <div className="flex gap-2">
+                <input className="input" placeholder="Enter code"
+                  value={couponCode} onChange={e => setCouponCode(e.target.value.toUpperCase())}
+                  disabled={!!appliedCoupon} />
+                {appliedCoupon
+                  ? <button className="btn btn-secondary flex-shrink-0" onClick={() => { setAppliedCoupon(null); setCouponCode(''); }}><FiX size={14} /></button>
+                  : <button className="btn btn-primary flex-shrink-0" onClick={applyCoupon} disabled={!couponCode || applyingCoupon}>{applyingCoupon ? '...' : 'Apply'}</button>
+                }
+              </div>
+              {couponError && <p className="text-xs text-red-500 mt-2">{couponError}</p>}
+              {appliedCoupon && (
+                <div className="flex items-center gap-2 mt-2 text-xs text-emerald-600 font-medium">
+                  <FiCheck size={13} /> Saving ₹{calculateDiscount().toLocaleString('en-IN')}
+                </div>
+              )}
+            </div>
           </div>
         </div>
       </div>
 
-      {/* Payment Modal */}
       <PaymentModal
         isOpen={showPaymentModal}
         onClose={() => setShowPaymentModal(false)}
-        booking={pendingBooking}
+        booking={bookingPayload}
         totalAmount={calculateFinalTotal()}
-        onPaymentSuccess={handlePaymentSuccess}
-        onPaymentError={handlePaymentError}
+        onPaymentSuccess={() => { setShowPaymentModal(false); setSuccess(true); }}
+        onPaymentError={() => { setError('Payment failed. Please try again.'); setShowPaymentModal(false); }}
       />
     </div>
   );
 };
 
 export default BookingPage;
-

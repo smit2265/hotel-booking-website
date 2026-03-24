@@ -2,6 +2,7 @@ const express = require('express');
 const cors = require('cors');
 const dotenv = require('dotenv');
 const path = require('path');
+const rateLimit = require('express-rate-limit');
 const connectDB = require('./config/db');
 
 // Load env vars
@@ -18,7 +19,18 @@ if (!process.env.JWT_EXPIRE) {
 // Connect to database
 connectDB();
 
+// Start reminder cron job
+const startReminderCron = require('./utils/reminderCron');
+startReminderCron();
+
 const app = express();
+
+// Rate limiting - only for login and signup
+const authLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 100,
+  message: { success: false, message: 'Too many attempts, please try again after 15 minutes' }
+});
 
 // Middleware
 app.use(cors());
@@ -40,6 +52,7 @@ const feedbackRoutes = require('./routes/feedbackRoutes');
 const couponRoutes = require('./routes/couponRoutes');
 const adminCouponRoutes = require('./routes/adminCouponRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
+const payoutRoutes = require('./routes/payoutRoutes');
 
 // Mount routes
 app.use('/api/auth', authRoutes);
@@ -52,8 +65,8 @@ app.use('/api/favorites', favoritesRoutes);
 app.use('/api/feedback', feedbackRoutes);
 app.use('/api/coupons', couponRoutes);
 app.use('/api/payments', paymentRoutes);
-app.use('/api/coupons', couponRoutes);
 app.use('/api/admin/coupons', adminCouponRoutes);
+app.use('/api/payouts', payoutRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {
@@ -62,11 +75,11 @@ app.get('/api/health', (req, res) => {
 
 // Error handling middleware
 app.use((err, req, res, next) => {
+  console.error('GLOBAL ERROR:', err.message);
   console.error(err.stack);
-  res.status(500).json({
+  res.status(err.status || 500).json({
     success: false,
-    message: 'Internal server error',
-    error: process.env.NODE_ENV === 'development' ? err.message : undefined
+    message: err.message || 'Internal server error'
   });
 });
 

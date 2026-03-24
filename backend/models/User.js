@@ -30,10 +30,29 @@ const userSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  bankDetails: {
+    accountHolderName: { type: String, default: '' },
+    accountNumber: { type: String, default: '' },
+    ifscCode: { type: String, default: '' },
+    bankName: { type: String, default: '' },
+    upiId: { type: String, default: '' }
+  },
   isBlocked: {
     type: Boolean,
     default: false
   },
+  isApproved: {
+    type: Boolean,
+    default: false,
+    description: 'For partners - requires admin approval'
+  },
+  approvalStatus: {
+    type: String,
+    enum: ['pending', 'approved', 'rejected'],
+    default: 'pending'
+  },
+  resetOtp: { type: String, select: false },
+  resetOtpExpiry: { type: Date, select: false },
   favorites: [{
     type: mongoose.Schema.Types.ObjectId,
     ref: 'Hotel'

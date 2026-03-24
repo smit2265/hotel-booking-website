@@ -3,35 +3,16 @@ const Booking = require('../models/Booking');
 const Room = require('../models/Room');
 const Hotel = require('../models/Hotel');
 const User = require('../models/User');
+const Payment = require('../models/Payment');
+const CommissionLedger = require('../models/CommissionLedger');
+const { validateObjectId } = require('../middleware/auth');
 const { sendBookingConfirmation, sendCancellationEmail } = require('../utils/email');
+const { calcCommission, COMMISSION_RATE } = require('../utils/commission');
 
-// Email notifications removed - handled by admin panel only
-// const { sendBookingConfirmation, sendCancellationEmail } = require('../utils/email');
-
-// sendCancelEmail function removed - sendCancellationEmail used directly
-const sendCancelEmail = async (bookingId) => {
-  try {
-    const booking = await Booking.findById(bookingId)
-
-      .populate('hotelId')
-      .populate('roomId')
-      .populate('userId', 'name email phone');
-    
-    if (!booking) return false;
-    
-    const hotel = await Hotel.findById(booking.hotelId._id);
-    const user = await User.findById(booking.userId._id);
-    const room = await Room.findById(booking.roomId._id);
-    
-    if (hotel && user) {
-      await sendCancellationEmail(booking, hotel, user, room);
-    }
-    return true;
-  } catch (error) {
-    console.error('Error sending cancellation email:', error.message);
-    return false;
-  }
-};
+const serverError = (res, error) => res.status(500).json({
+  success: false,
+  message: process.env.NODE_ENV === 'development' ? error.message : 'Server error'
+});
 
 // @desc    Create booking
 // @route   POST /api/bookings
@@ -39,6 +20,10 @@ const sendCancelEmail = async (bookingId) => {
 exports.createBooking = async (req, res) => {
   try {
     const { hotelId, roomId, checkIn, checkOut, numberOfGuests, numberOfRooms, guestDetails, couponCode, discount, originalPrice, totalPrice } = req.body;
+
+    if (!validateObjectId(roomId) || !validateObjectId(hotelId)) {
+      return res.status(400).json({ success: false, message: 'Invalid hotel or room ID' });
+    }
 
     // Check if room exists
     const room = await Room.findById(roomId);
@@ -58,8 +43,20 @@ exports.createBooking = async (req, res) => {
     }
 
     // Calculate total price
+    const hotel = await Hotel.findById(hotelId);
+    const [checkInHour, checkInMin] = (hotel?.checkInTime || '10:00').split(':').map(Number);
+    const [checkOutHour, checkOutMin] = (hotel?.checkOutTime || '09:00').split(':').map(Number);
+
     const checkInDate = new Date(checkIn);
+    checkInDate.setHours(checkInHour, checkInMin, 0, 0);
+
     const checkOutDate = new Date(checkOut);
+    checkOutDate.setHours(checkOutHour, checkOutMin, 0, 0);
+
+    if (isNaN(checkInDate) || isNaN(checkOutDate)) {
+      return res.status(400).json({ success: false, message: 'Invalid date format' });
+    }
+
     const nights = Math.ceil((checkOutDate - checkInDate) / (1000 * 60 * 60 * 24));
 
     if (nights < 1) {
@@ -69,14 +66,21 @@ exports.createBooking = async (req, res) => {
       });
     }
 
-    // Use totalPrice sent from frontend (already discounted if coupon applied)
-    // If not provided, calculate it locally
-    const finalTotalPrice = totalPrice || (room.price * nights * numberOfRooms);
+    // Recalculate price server-side to prevent frontend manipulation
+    const serverCalculatedPrice = room.price * nights * (numberOfRooms || 1);
+
+    // Apply discount server-side only if coupon is present
+    let finalTotalPrice = serverCalculatedPrice;
+    if (couponCode && discount && discount > 0) {
+      // Cap discount at server price to prevent negative totals
+      const cappedDiscount = Math.min(Number(discount), serverCalculatedPrice);
+      finalTotalPrice = serverCalculatedPrice - cappedDiscount;
+    }
 
     // Check for conflicting bookings (only confirmed ones)
     const conflictingBookings = await Booking.find({
       roomId,
-      bookingStatus: 'confirmed',
+      bookingStatus: { $in: ['confirmed'] },
       $or: [
         { checkIn: { $lt: checkOutDate }, checkOut: { $gt: checkInDate } }
       ]
@@ -96,7 +100,7 @@ exports.createBooking = async (req, res) => {
     const userExistingBooking = await Booking.findOne({
       userId: req.user._id,
       roomId,
-      bookingStatus: 'confirmed',
+      bookingStatus: { $in: ['confirmed'] },
       $or: [
         { checkIn: { $lt: checkOutDate }, checkOut: { $gt: checkInDate } }
       ]
@@ -116,14 +120,18 @@ exports.createBooking = async (req, res) => {
       checkIn: checkInDate,
       checkOut: checkOutDate,
       totalPrice: finalTotalPrice,
-      numberOfGuests,
-      numberOfRooms,
-      guestDetails,
+      numberOfGuests: numberOfGuests || 1,
+      numberOfRooms: numberOfRooms || 1,
+      guestDetails: {
+        name: guestDetails?.name?.trim() || '',
+        email: guestDetails?.email?.trim() || '',
+        phone: guestDetails?.phone?.trim() || ''
+      },
       bookingStatus: 'confirmed',
       paymentStatus: 'pending',
       couponCode: couponCode || null,
-      discountApplied: discount || 0,
-      originalPrice: originalPrice || totalPrice
+      discountApplied: couponCode ? Math.min(Number(discount) || 0, serverCalculatedPrice) : 0,
+      originalPrice: serverCalculatedPrice
     });
 
     // Record coupon usage if coupon was applied
@@ -131,52 +139,24 @@ exports.createBooking = async (req, res) => {
       try {
         const Coupon = require('../models/Coupon');
         const CouponUsage = require('../models/CouponUsage');
-        
-        // Find the coupon
         const coupon = await Coupon.findOne({ code: couponCode.toUpperCase() });
         if (coupon) {
-          // Record usage
-          await CouponUsage.create({
-            userId: req.user._id,
-            couponId: coupon._id,
-            bookingId: booking._id,
-            discountApplied: discount || 0
-          });
-          
-          // Increment usage count
+          await CouponUsage.create({ userId: req.user._id, couponId: coupon._id, bookingId: booking._id, discountApplied: discount || 0 });
           await Coupon.findByIdAndUpdate(coupon._id, { $inc: { usageCount: 1 } });
-          console.log('Coupon usage recorded for:', couponCode);
         }
       } catch (couponError) {
-        console.log('Error recording coupon usage:', couponError.message);
+        // non-fatal
       }
     }
 
-    // Populate booking for email
-    const populatedBooking = await Booking.findById(booking._id)
-      .populate('hotelId')
-      .populate('roomId')
-      .populate('userId', 'name email phone');
-
-    // Get hotel and user details
-    const hotel = await Hotel.findById(hotelId);
-    const user = await User.findById(req.user._id);
-
-// Send automatic confirmation emails
+    // Send automatic confirmation emails
     try {
-      const populatedBooking = await Booking.findById(booking._id)
-        .populate('hotelId')
-        .populate('roomId')
-        .populate('userId', 'name email phone');
-      
-      const hotel = await Hotel.findById(populatedBooking.hotelId._id);
-      const user = await User.findById(populatedBooking.userId._id);
-      const room = await Room.findById(populatedBooking.roomId._id);
-      
-      await sendBookingConfirmation(populatedBooking, hotel, user, room);
-      console.log('Confirmation emails sent successfully');
+      const populated = await Booking.findById(booking._id).populate('hotelId').populate('roomId').populate('userId', 'name email phone');
+      const user = await User.findById(populated.userId._id);
+      const roomDoc = await Room.findById(populated.roomId._id);
+      await sendBookingConfirmation(populated, hotel, user, roomDoc);
     } catch (emailError) {
-      console.log('Email sending failed:', emailError.message);
+      // non-fatal
     }
 
 
@@ -185,10 +165,7 @@ exports.createBooking = async (req, res) => {
       booking
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -197,35 +174,20 @@ exports.createBooking = async (req, res) => {
 // @access  Private
 exports.getMyBookings = async (req, res) => {
   try {
+    const now = new Date();
+    await Booking.updateMany(
+      { userId: req.user._id, bookingStatus: 'confirmed', checkOut: { $lt: now } },
+      { $set: { bookingStatus: 'completed' } }
+    );
+
     const bookings = await Booking.find({ userId: req.user._id })
       .populate('hotelId', 'name location images')
       .populate('roomId', 'roomType')
       .sort({ createdAt: -1 });
 
-    // Auto-update bookings with passed checkout dates to 'completed'
-    const now = new Date();
-    for (const booking of bookings) {
-      if (booking.bookingStatus === 'confirmed' && new Date(booking.checkOut) < now) {
-        booking.bookingStatus = 'completed';
-        await booking.save();
-      }
-    }
-
-    // Re-fetch updated bookings
-    const updatedBookings = await Booking.find({ userId: req.user._id })
-      .populate('hotelId', 'name location images')
-      .populate('roomId', 'roomType')
-      .sort({ createdAt: -1 });
-
-    res.json({
-      success: true,
-      bookings: updatedBookings
-    });
+    res.json({ success: true, bookings });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -234,6 +196,9 @@ exports.getMyBookings = async (req, res) => {
 // @access  Private
 exports.getBooking = async (req, res) => {
   try {
+    if (!validateObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
     const booking = await Booking.findById(req.params.id)
       .populate('hotelId')
       .populate('roomId')
@@ -262,10 +227,7 @@ exports.getBooking = async (req, res) => {
       booking
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -274,6 +236,9 @@ exports.getBooking = async (req, res) => {
 // @access  Private
 exports.cancelBooking = async (req, res) => {
   try {
+    if (!validateObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
     const booking = await Booking.findById(req.params.id);
 
     if (!booking) {
@@ -286,7 +251,7 @@ exports.cancelBooking = async (req, res) => {
     // Check ownership - allow user, admin, or hotel owner (partner) to cancel
     const isOwner = booking.userId.toString() === req.user._id.toString();
     const isAdmin = req.user.role === 'admin';
-    
+
     // Check if user is partner and owns the hotel
     let isPartner = false;
     if (req.user.role === 'partner') {
@@ -295,7 +260,7 @@ exports.cancelBooking = async (req, res) => {
         isPartner = true;
       }
     }
-    
+
     if (!isOwner && !isAdmin && !isPartner) {
       return res.status(403).json({
         success: false,
@@ -317,35 +282,75 @@ exports.cancelBooking = async (req, res) => {
       });
     }
 
-    // Calculate refund based on cancellation time
+    // Calculate refund
     const now = new Date();
     const checkInDate = new Date(booking.checkIn);
-    const hoursUntilCheckIn = (checkInDate - now) / (1000 * 60 * 60); // hours until check-in
+    const hoursUntilCheckIn = (checkInDate - now) / (1000 * 60 * 60);
 
     let refundAmount = 0;
-    let refundType = '';
+    let refundType = 'none';
 
-    if (hoursUntilCheckIn > 48) {
-      // Cancel more than 48 hours before check-in: Full refund
-      refundAmount = booking.totalPrice;
-      refundType = 'full';
-    } else if (hoursUntilCheckIn >= 24 && hoursUntilCheckIn <= 48) {
-      // Cancel between 24-48 hours before check-in: 50% refund
-      refundAmount = Math.round(booking.totalPrice * 0.5);
-      refundType = 'partial';
-    } else {
-      // Cancel less than 24 hours before check-in: No refund
-      refundAmount = 0;
-      refundType = 'none';
+    if (isPartner || isAdmin) {
+      // Admin/partner cancellation → full refund only if user actually paid
+      if (booking.paymentStatus === 'paid') {
+        refundAmount = booking.totalPrice;
+        refundType = 'full';
+      } else {
+        refundType = 'none';
+      }
+    } else if (booking.paymentStatus === 'paid') {
+      // User cancellation → apply refund policy based on time
+      if (hoursUntilCheckIn > 48) {
+        refundAmount = booking.totalPrice;
+        refundType = 'full';
+      } else if (hoursUntilCheckIn >= 24) {
+        refundAmount = Math.round(booking.totalPrice * 0.5);
+        refundType = 'partial';
+      } else {
+        refundType = 'none';
+      }
     }
 
     // Update booking with cancellation details
     booking.bookingStatus = 'cancelled';
-    booking.paymentStatus = refundAmount > 0 ? 'refunded' : 'paid';
+    booking.paymentStatus = refundAmount > 0 ? 'refunded' : booking.paymentStatus;
     booking.refundAmount = refundAmount;
-    booking.refundType = refundType;
+    booking.refundType = refundType || 'none';
     booking.cancelledAt = new Date();
+    booking.cancellationReason = req.body.reason || null;
+    booking.cancelledBy = isAdmin ? 'admin' : isPartner ? 'partner' : 'user';
     await booking.save();
+
+    // Update Payment record
+    if (refundAmount > 0) {
+      const paymentStatus = refundType === 'full' ? 'refunded' : 'partial_refund';
+      await Payment.findOneAndUpdate(
+        { bookingId: booking._id },
+        { status: paymentStatus, refundAmount }
+      );
+    }
+
+    // Update CommissionLedger - no commission on full refund
+    let commissionAmount = 0, hotelEarnings = 0, platformRevenue = 0;
+    if (refundType !== 'full') {
+      const originalPrice  = booking.originalPrice || booking.totalPrice;
+      const discountAmount = booking.discountApplied || 0;
+      const comm = calcCommission({
+        originalPrice,
+        discountAmount,
+        finalPaidAmount: booking.totalPrice,
+        refundType
+      });
+      commissionAmount = comm.commissionAmount;
+      hotelEarnings = comm.hotelEarnings;
+      platformRevenue = comm.platformRevenue;
+    }
+    const ledgerStatus = refundType === 'full' ? 'refunded' : 'pending';
+
+    await CommissionLedger.findOneAndUpdate(
+      { bookingId: booking._id },
+      { commissionAmount, hotelEarnings, platformRevenue, paymentStatus: ledgerStatus }
+    );
 
     // Send cancellation email
     try {
@@ -353,25 +358,23 @@ exports.cancelBooking = async (req, res) => {
       const hotel = await Hotel.findById(populatedBooking.hotelId._id);
       const user = await User.findById(populatedBooking.userId._id);
       const room = await Room.findById(populatedBooking.roomId._id);
-      await sendCancellationEmail(populatedBooking, hotel, user, room);
+      await sendCancellationEmail(populatedBooking, hotel, user, room, req.body.reason, isAdmin ? 'admin' : isPartner ? 'partner' : 'user');
     } catch (error) {
-      console.log('Email sending failed:', error.message);
+      // non-fatal
     }
 
     res.json({
       success: true,
-      message: refundType === 'full' ? 'Booking cancelled with full refund' : 
-              refundType === 'partial' ? 'Booking cancelled with 50% refund' : 
-              'Booking cancelled - no refund available',
+      message: refundType === 'full' && refundAmount > 0 ? 'Booking cancelled with full refund' :
+        refundType === 'partial' ? 'Booking cancelled with 50% refund' :
+        refundType === 'full' && refundAmount === 0 ? 'Booking cancelled (no payment was made)' :
+          'Booking cancelled - no refund available',
       refundAmount,
       refundType,
       booking
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -380,9 +383,14 @@ exports.cancelBooking = async (req, res) => {
 // @access  Private (Partner)
 exports.getPartnerBookings = async (req, res) => {
   try {
-    // Find hotels owned by partner
     const hotels = await Hotel.find({ ownerId: req.user._id });
     const hotelIds = hotels.map(h => h._id);
+
+    const now = new Date();
+    await Booking.updateMany(
+      { hotelId: { $in: hotelIds }, bookingStatus: 'confirmed', checkOut: { $lt: now } },
+      { $set: { bookingStatus: 'completed' } }
+    );
 
     const bookings = await Booking.find({ hotelId: { $in: hotelIds } })
       .populate('hotelId', 'name location images')
@@ -390,31 +398,9 @@ exports.getPartnerBookings = async (req, res) => {
       .populate('userId', 'name email phone')
       .sort({ createdAt: -1 });
 
-    // Auto-update bookings with passed checkout dates to 'completed'
-    const now = new Date();
-    for (const booking of bookings) {
-      if (booking.bookingStatus === 'confirmed' && new Date(booking.checkOut) < now) {
-        booking.bookingStatus = 'completed';
-        await booking.save();
-      }
-    }
-
-    // Re-fetch updated bookings
-    const updatedBookings = await Booking.find({ hotelId: { $in: hotelIds } })
-      .populate('hotelId', 'name location images')
-      .populate('roomId', 'roomType')
-      .populate('userId', 'name email phone')
-      .sort({ createdAt: -1 });
-
-    res.json({
-      success: true,
-      bookings: updatedBookings
-    });
+    res.json({ success: true, bookings });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -423,37 +409,21 @@ exports.getPartnerBookings = async (req, res) => {
 // @access  Private (Admin)
 exports.getAllBookings = async (req, res) => {
   try {
+    const now = new Date();
+    await Booking.updateMany(
+      { bookingStatus: 'confirmed', checkOut: { $lt: now } },
+      { $set: { bookingStatus: 'completed' } }
+    );
+
     const bookings = await Booking.find()
       .populate('hotelId', 'name location')
       .populate('roomId', 'roomType')
       .populate('userId', 'name email')
       .sort({ createdAt: -1 });
 
-    // Auto-update bookings with passed checkout dates to 'completed'
-    const now = new Date();
-    for (const booking of bookings) {
-      if (booking.bookingStatus === 'confirmed' && new Date(booking.checkOut) < now) {
-        booking.bookingStatus = 'completed';
-        await booking.save();
-      }
-    }
-
-    // Re-fetch updated bookings
-    const updatedBookings = await Booking.find()
-      .populate('hotelId', 'name location')
-      .populate('roomId', 'roomType')
-      .populate('userId', 'name email')
-      .sort({ createdAt: -1 });
-
-    res.json({
-      success: true,
-      bookings: updatedBookings
-    });
+    res.json({ success: true, bookings });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 
@@ -493,10 +463,39 @@ exports.getUserBookings = async (req, res) => {
       bookings
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
+  }
+};
+
+// @desc    Get upcoming check-ins (within next 3 days) for user or partner
+// @route   GET /api/bookings/upcoming
+// @access  Private
+exports.getUpcomingBookings = async (req, res) => {
+  try {
+    const now = new Date();
+    const threeDaysLater = new Date(now.getTime() + 3 * 24 * 60 * 60 * 1000);
+
+    let query = {
+      bookingStatus: 'confirmed',
+      checkIn: { $gte: now, $lte: threeDaysLater },
+    };
+
+    if (req.user.role === 'partner') {
+      const hotels = await Hotel.find({ ownerId: req.user._id });
+      query.hotelId = { $in: hotels.map(h => h._id) };
+    } else {
+      query.userId = req.user._id;
+    }
+
+    const bookings = await Booking.find(query)
+      .populate('hotelId', 'name location images')
+      .populate('roomId', 'roomType')
+      .populate('userId', 'name email')
+      .sort({ checkIn: 1 });
+
+    res.json({ success: true, bookings });
+  } catch (error) {
+    return serverError(res, error);
   }
 };
 
@@ -506,6 +505,9 @@ exports.getUserBookings = async (req, res) => {
 exports.updateBookingStatus = async (req, res) => {
   try {
     const { status } = req.body;
+    if (!validateObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking ID' });
+    }
     const booking = await Booking.findById(req.params.id);
 
     if (!booking) {
@@ -518,7 +520,7 @@ exports.updateBookingStatus = async (req, res) => {
     // Check if user is partner (owns the hotel) or admin
     const isAdmin = req.user.role === 'admin';
     let isPartner = false;
-    
+
     if (req.user.role === 'partner') {
       const hotel = await Hotel.findById(booking.hotelId);
       if (hotel && hotel.ownerId.toString() === req.user._id.toString()) {
@@ -533,6 +535,11 @@ exports.updateBookingStatus = async (req, res) => {
       });
     }
 
+    const VALID_STATUSES = ['confirmed', 'completed', 'cancelled'];
+    if (!status || !VALID_STATUSES.includes(status)) {
+      return res.status(400).json({ success: false, message: 'Invalid booking status' });
+    }
+
     // Update status
     booking.bookingStatus = status;
     await booking.save();
@@ -543,10 +550,7 @@ exports.updateBookingStatus = async (req, res) => {
       booking
     });
   } catch (error) {
-    res.status(500).json({
-      success: false,
-      message: error.message
-    });
+    return serverError(res, error);
   }
 };
 

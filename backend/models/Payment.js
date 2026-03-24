@@ -34,12 +34,12 @@ const paymentSchema = new mongoose.Schema({
   },
   method: {
     type: String,
-    enum: ['card', 'upi', 'netbanking', 'wallet', 'unknown'],
+    enum: ['card', 'upi', 'netbanking', 'unknown'],
     default: 'unknown'
   },
   status: {
     type: String,
-    enum: ['created', 'paid', 'failed', 'refunded'],
+    enum: ['created', 'paid', 'failed', 'refunded', 'partial_refund'],
     default: 'created'
   },
   refundAmount: {

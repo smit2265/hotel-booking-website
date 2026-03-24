@@ -3,6 +3,12 @@ const Hotel = require('../models/Hotel');
 const Room = require('../models/Room');
 const Booking = require('../models/Booking');
 const User = require('../models/User');
+const { validateObjectId } = require('../middleware/auth');
+
+const serverError = (res, error) => res.status(500).json({
+  success: false,
+  message: process.env.NODE_ENV === 'development' ? error.message : 'Server error'
+});
 
 // @desc    Get all hotels
 // @route   GET /api/hotels
@@ -47,8 +53,8 @@ exports.getHotels = async (req, res) => {
       ];
     }
 
-    const pageNumber = parseInt(page);
-    const limitNumber = parseInt(limit);
+    const pageNumber = Math.max(1, parseInt(page) || 1);
+    const limitNumber = Math.min(50, Math.max(1, parseInt(limit) || 12));
     const skip = (pageNumber - 1) * limitNumber;
 
 const hotels = await Hotel.aggregate([
@@ -56,15 +62,11 @@ const hotels = await Hotel.aggregate([
   { $match: query },
   { $lookup: { from: 'users', localField: 'ownerId', foreignField: '_id', as: 'ownerId' } },
   { $unwind: { path: '$ownerId', preserveNullAndEmptyArrays: true } },
-  {
-    $addFields: {
-      pricePerNight: { $min: '$rooms.price' }
-    }
-  },
+  { $addFields: { pricePerNight: { $min: '$rooms.price' } } },
+  { $sort: { createdAt: -1 } },
   { $skip: skip },
   { $limit: limitNumber },
-  { $sort: { createdAt: -1 } },
-  { $project: { name: 1, location: 1, address: 1, images: 1, rating: 1, reviewCount: 1, amenities: 1, pricePerNight: 1, isApproved: 1, ownerId: 1 } }
+  { $project: { name: 1, location: 1, address: 1, city: 1, state: 1, images: 1, rating: 1, reviewCount: 1, amenities: 1, pricePerNight: 1, isApproved: 1, ownerId: 1 } }
 ]);
 
 const totalAggregation = await Hotel.aggregate([
@@ -94,6 +96,9 @@ const total = totalAggregation[0]?.total || 0;
 // @access  Public
 exports.getHotel = async (req, res) => {
   try {
+    if (!validateObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid hotel ID' });
+    }
     const hotel = await Hotel.findById(req.params.id).populate('ownerId', 'name email phone');
 
     if (!hotel) {
@@ -104,7 +109,7 @@ exports.getHotel = async (req, res) => {
     }
 
     // Check if hotel is approved (for non-admin/partner users)
-    const isOwner = req.user && hotel.ownerId._id.toString() === req.user._id.toString();
+    const isOwner = req.user && hotel.ownerId && hotel.ownerId._id && hotel.ownerId._id.toString() === req.user._id.toString();
     if (!hotel.isApproved && (!req.user || (req.user.role !== 'admin' && !isOwner))) {
       return res.status(404).json({
         success: false,
@@ -136,8 +141,11 @@ exports.getHotel = async (req, res) => {
       const checkInDate = new Date(checkIn);
       const checkOutDate = new Date(checkOut);
 
+      if (isNaN(checkInDate) || isNaN(checkOutDate) || checkOutDate <= checkInDate) {
+        return res.status(400).json({ success: false, message: 'Invalid date range' });
+      }
+
       roomsWithAvailability = await Promise.all(rooms.map(async (room) => {
-        // Find bookings for this room in the date range
         const bookings = await Booking.find({
           roomId: room._id,
           bookingStatus: 'confirmed',
@@ -183,7 +191,7 @@ exports.getHotel = async (req, res) => {
 // @access  Private (Partner/Admin)
 exports.createHotel = async (req, res) => {
   try {
-    let { name, description, location, address, email, amenities, ownerId } = req.body;
+    let { name, description, location, address, city, state, country, mapLink, checkInTime, checkOutTime, email, amenities, ownerId } = req.body;
     
     // Parse amenities if it's a string (from FormData)
     if (typeof amenities === 'string') {
@@ -216,12 +224,30 @@ exports.createHotel = async (req, res) => {
     // If admin provides ownerId, use it; otherwise use the logged in user's ID
     const hotelOwnerId = req.user.role === 'admin' && ownerId ? ownerId : req.user._id;
 
+    // Default hotel email to owner's email if not provided
+    const owner = await User.findById(hotelOwnerId, 'email').lean();
+    const hotelEmail = (email && email.trim()) ? email.trim() : owner?.email;
+
+    if (!hotelEmail) {
+      return res.status(400).json({ success: false, message: 'Hotel email is required. Please provide a contact email.' });
+    }
+
+    if (!name || !description || !location) {
+      return res.status(400).json({ success: false, message: 'Name, description and location are required.' });
+    }
+
     const hotel = await Hotel.create({
       name,
       description,
       location,
       address: address || location,
-      email,
+      city: city || '',
+      state: state || '',
+      country: country || 'India',
+      mapLink: mapLink || '',
+      checkInTime: checkInTime || '14:00',
+      checkOutTime: checkOutTime || '11:00',
+      email: hotelEmail,
       images,
       amenities: amenities || [],
       ownerId: hotelOwnerId,
@@ -245,6 +271,9 @@ exports.createHotel = async (req, res) => {
 // @access  Private (Owner/Admin)
 exports.updateHotel = async (req, res) => {
   try {
+    if (!validateObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid hotel ID' });
+    }
     let hotel = await Hotel.findById(req.params.id);
 
     if (!hotel) {
@@ -255,10 +284,6 @@ exports.updateHotel = async (req, res) => {
     }
 
     // Check ownership
-    console.log('Hotel owner:', hotel.ownerId);
-    console.log('Request user:', req.user._id);
-    console.log('User role:', req.user.role);
-    
     if (hotel.ownerId.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
@@ -266,8 +291,6 @@ exports.updateHotel = async (req, res) => {
       });
     }
 
-    console.log('Updating hotel with data:', req.body);
-    
     // Process the update data
     let updateData = { ...req.body };
     
@@ -316,8 +339,6 @@ exports.updateHotel = async (req, res) => {
       updateData,
       { new: true, runValidators: false }
     );
-    
-    console.log('Hotel updated successfully:', hotel);
 
     res.json({
       success: true,
@@ -336,6 +357,9 @@ exports.updateHotel = async (req, res) => {
 // @access  Private (Owner/Admin)
 exports.deleteHotel = async (req, res) => {
   try {
+    if (!validateObjectId(req.params.id)) {
+      return res.status(400).json({ success: false, message: 'Invalid hotel ID' });
+    }
     const hotel = await Hotel.findById(req.params.id);
 
     if (!hotel) {
@@ -353,7 +377,7 @@ exports.deleteHotel = async (req, res) => {
       });
     }
 
-    // Delete hotel and rooms
+    // Delete hotel and rooms (bookings kept for records)
     await Room.deleteMany({ hotelId: hotel._id });
     await hotel.deleteOne();
 
@@ -376,47 +400,90 @@ exports.getPartnerHotels = async (req, res) => {
   try {
     const Room = require('../models/Room');
     
-    // First get all partner hotels
     const hotels = await Hotel.find({ ownerId: req.user._id })
       .populate('ownerId', 'name email')
       .sort({ createdAt: -1 });
     
-    // Get all rooms in the database first to debug
-    const allRooms = await Room.find({}).lean();
-    console.log('Total rooms in database:', allRooms.length);
-    if (allRooms.length > 0) {
-      console.log('Sample room:', JSON.stringify(allRooms[0]));
-    }
+    const hotelIds = hotels.map(h => h._id);
+    const allRooms = await Room.find({ hotelId: { $in: hotelIds } }).lean();
+
+    const roomsByHotel = allRooms.reduce((acc, room) => {
+      const key = room.hotelId.toString();
+      if (!acc[key]) acc[key] = [];
+      acc[key].push(room);
+      return acc;
+    }, {});
     
-    // Get rooms for each hotel and find min price
-    const hotelsWithPrice = await Promise.all(
-      hotels.map(async (hotel) => {
-        // Query rooms using hotelId as ObjectId
-        const rooms = await Room.find({ hotelId: hotel._id });
-        
-        // Calculate min price
-        let pricePerNight = 0;
-        if (rooms && rooms.length > 0) {
-          const prices = rooms.map(r => Number(r.price)).filter(p => p > 0);
-          if (prices.length > 0) {
-            pricePerNight = Math.min(...prices);
-          }
-        }
-        
-        return {
-          ...hotel.toObject(),
-          pricePerNight,
-          _debugRoomsCount: rooms.length
-        };
-      })
-    );
+    const hotelsWithPrice = hotels.map((hotel) => {
+      const rooms = roomsByHotel[hotel._id.toString()] || [];
+      const prices = rooms.map(r => Number(r.price)).filter(p => p > 0);
+      return {
+        ...hotel.toObject(),
+        pricePerNight: prices.length > 0 ? Math.min(...prices) : 0
+      };
+    });
     
     res.json({
       success: true,
       hotels: hotelsWithPrice
     });
   } catch (error) {
-    console.error('Error fetching partner hotels:', error);
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+// @desc    Get all cities in a specific state
+// @route   GET /api/hotels/cities/:state
+// @access  Public
+exports.getCitiesByState = async (req, res) => {
+  try {
+    const { state } = req.params;
+    
+    if (!state) {
+      return res.status(400).json({ 
+        success: false, 
+        message: 'State parameter is required' 
+      });
+    }
+
+    // Get unique cities from approved hotels in the specified state
+    const cities = await Hotel.distinct('city', { 
+      state: { $regex: new RegExp(`^${state}$`, 'i') },
+      isApproved: true,
+      city: { $exists: true, $ne: '' }
+    });
+
+    res.json({
+      success: true,
+      cities: cities.filter(c => c && c.trim() !== '').sort()
+    });
+  } catch (error) {
+    res.status(500).json({
+      success: false,
+      message: error.message
+    });
+  }
+};
+
+// @desc    Get all states with hotels
+// @route   GET /api/hotels/states
+// @access  Public
+exports.getAllStates = async (req, res) => {
+  try {
+    // Get unique states from approved hotels
+    const states = await Hotel.distinct('state', { 
+      isApproved: true,
+      state: { $exists: true, $ne: '' }
+    });
+
+    res.json({
+      success: true,
+      states: states.filter(s => s && s.trim() !== '').sort()
+    });
+  } catch (error) {
     res.status(500).json({
       success: false,
       message: error.message
@@ -432,14 +499,16 @@ exports.getPopularHotels = async (req, res) => {
     const hotels = await Hotel.aggregate([
       { $match: { isApproved: true } },
       { $lookup: { from: 'rooms', localField: '_id', foreignField: 'hotelId', as: 'rooms' } },
+      { $lookup: { from: 'bookings', localField: '_id', foreignField: 'hotelId', as: 'bookings' } },
       {
         $addFields: {
-          pricePerNight: { $min: '$rooms.price' }
+          pricePerNight: { $min: '$rooms.price' },
+          bookingCount: { $size: '$bookings' }
         }
       },
-      { $sort: { rating: -1, reviewCount: -1 } },
+      { $sort: { bookingCount: -1, rating: -1, reviewCount: -1 } },
       { $limit: 6 },
-      { $project: { name: 1, location: 1, address: 1, images: 1, rating: 1, reviewCount: 1, amenities: 1, pricePerNight: 1, isApproved: 1 } }
+      { $project: { name: 1, location: 1, address: 1, city: 1, state: 1, images: 1, rating: 1, reviewCount: 1, amenities: 1, pricePerNight: 1, isApproved: 1, bookingCount: 1 } }
     ]);
 
     res.json({

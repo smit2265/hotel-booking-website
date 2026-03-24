@@ -1,11 +1,21 @@
 const express = require('express');
 const router = express.Router();
-const { signup, login, getMe, updateProfile, updatePassword, registerUser, registerPartner } = require('../controllers/authController');
+const { signup, login, getMe, getProfile, updateProfile, updatePassword, registerUser, registerPartner, forgotPassword, resetPassword } = require('../controllers/authController');
 const { protect, authorize } = require('../middleware/auth');
+const rateLimit = require('express-rate-limit');
 
-router.post('/signup', signup);
-router.post('/login', login);
+const loginLimiter = rateLimit({
+  windowMs: 15 * 60 * 1000,
+  max: 50,
+  message: { success: false, message: 'Too many attempts, please try again after 15 minutes' }
+});
+
+router.post('/signup', loginLimiter, signup);
+router.post('/login', loginLimiter, login);
+router.post('/forgot-password', forgotPassword);
+router.post('/reset-password', resetPassword);
 router.get('/me', protect, getMe);
+router.get('/profile', protect, getProfile);
 router.put('/profile', protect, updateProfile);
 router.put('/password', protect, updatePassword);
 

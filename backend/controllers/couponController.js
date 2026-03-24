@@ -34,7 +34,8 @@ exports.getActiveCoupons = async (req, res) => {
 // @access  Public
 exports.validateCoupon = async (req, res) => {
   try {
-    const { code, totalAmount, userId } = req.body;
+    const { code, totalAmount } = req.body;
+    const userId = req.user._id;
     
     const coupon = await Coupon.findOne({
       code: code.toUpperCase(),

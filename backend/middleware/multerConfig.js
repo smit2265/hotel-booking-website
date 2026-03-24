@@ -29,7 +29,10 @@ const fileFilter = (req, file, cb) => {
 const cloudinaryConfigured = process.env.CLOUDINARY_CLOUD_NAME && 
   process.env.CLOUDINARY_API_KEY && 
   process.env.CLOUDINARY_API_SECRET &&
-  !process.env.CLOUDINARY_CLOUD_NAME.includes('dummy');
+  !process.env.CLOUDINARY_CLOUD_NAME.includes('dummy') &&
+  !process.env.CLOUDINARY_CLOUD_NAME.includes('<') &&
+  !process.env.CLOUDINARY_API_KEY.includes('<') &&
+  !process.env.CLOUDINARY_API_SECRET.includes('<');
 
 let upload;
 if (cloudinaryConfigured) {

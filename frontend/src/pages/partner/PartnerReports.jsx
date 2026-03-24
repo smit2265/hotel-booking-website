@@ -1,173 +1,81 @@
 import { useState } from 'react';
-import { motion } from 'framer-motion';
-import { FiDownload, FiFileText, FiCalendar, FiDollarSign } from 'react-icons/fi';
 import { bookingService } from '../../services/bookingService';
+import { FiDownload, FiFileText } from 'react-icons/fi';
 
 const PartnerReports = () => {
   const [loading, setLoading] = useState(null);
-  const [filters, setFilters] = useState({
-    startDate: '',
-    endDate: '',
-    status: 'all'
-  });
+  const [filters, setFilters] = useState({ startDate: '', endDate: '', status: 'all' });
+
+  const defaultMonthRange = () => {
+    const now = new Date();
+    const start = new Date(now.getFullYear(), now.getMonth(), 1);
+    const end = new Date(now.getFullYear(), now.getMonth() + 1, 0);
+    return { startDate: start.toISOString().split('T')[0], endDate: end.toISOString().split('T')[0] };
+  };
 
   const handleDownload = async (reportType) => {
     setLoading(reportType);
     try {
-      let response;
+      // Use date filters if at least one date is set
       const params = {};
-
-      // Add filters based on report type
-      if (filters.startDate && filters.endDate) {
+      if (filters.startDate) {
         params.startDate = filters.startDate;
+      }
+      if (filters.endDate) {
         params.endDate = filters.endDate;
       }
-
-      switch (reportType) {
-        case 'bookings':
-          if (filters.status !== 'all') params.status = filters.status;
-          response = await bookingService.downloadPartnerBookingsReport(params);
-          break;
-        case 'revenue':
-          response = await bookingService.downloadPartnerRevenueReport(params);
-          break;
-        default:
-          return;
-      }
-
-      // Create download link
+      // If no dates set, no date filter - shows all records
+      if (filters.status !== 'all') params.status = filters.status;
+      const response = reportType === 'bookings'
+        ? await bookingService.downloadPartnerBookingsReport(params)
+        : await bookingService.downloadPartnerRevenueReport(params);
       const url = window.URL.createObjectURL(new Blob([response.data]));
-      const link = document.createElement('a');
-      link.href = url;
-      const fileName = `${reportType}_report_${new Date().toISOString().split('T')[0]}.csv`;
-      link.setAttribute('download', fileName);
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
-      window.URL.revokeObjectURL(url);
-
-      alert(`${reportType.charAt(0).toUpperCase() + reportType.slice(1)} report downloaded successfully!`);
-    } catch (error) {
-      console.error('Error downloading report:', error);
-      alert(error.response?.data?.message || 'Failed to download report');
-    } finally {
-      setLoading(null);
-    }
+      const a = document.createElement('a'); a.href = url; a.download = `${reportType}_report_${new Date().toISOString().split('T')[0]}.csv`; document.body.appendChild(a); a.click(); a.remove(); window.URL.revokeObjectURL(url);
+    } catch (err) { alert(err.response?.data?.message || 'Failed to download'); }
+    finally { setLoading(null); }
   };
 
   const reports = [
-    {
-      id: 'bookings',
-      title: 'My Bookings Report',
-      description: 'Download all your bookings with guest details, dates, and status',
-      icon: FiCalendar,
-      color: 'bg-blue-500'
-    },
-    {
-      id: 'revenue',
-      title: 'Revenue Report',
-      description: 'Download revenue statistics including total earnings and booking details',
-      icon: FiDollarSign,
-      color: 'bg-green-500'
-    }
+    { id: 'bookings', title: 'Bookings Report',          desc: 'All your bookings with guest details and status', color: 'bg-blue-50 text-blue-600' },
+    { id: 'revenue',  title: 'Revenue & Earnings Report', desc: 'Revenue, commission breakdown and your net earnings per booking', color: 'bg-emerald-50 text-emerald-600' },
   ];
 
   return (
-    <div>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-8"
-      >
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">Reports</h1>
-        <p className="text-gray-600">Generate and download your reports</p>
-      </motion.div>
+    <div className="space-y-5 animate-fade-in">
+      <div><h2 className="page-title">Reports</h2><p className="page-subtitle">Download your business reports as CSV</p></div>
 
-      {/* Filters */}
-      <div className="bg-white rounded-xl shadow-lg p-6 mb-6">
-        <h2 className="text-lg font-semibold mb-4">Filters (Optional)</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Start Date</label>
-            <input
-              type="date"
-              value={filters.startDate}
-              onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">End Date</label>
-            <input
-              type="date"
-              value={filters.endDate}
-              onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            />
-          </div>
-          <div>
-            <label className="block text-sm font-medium text-gray-700 mb-1">Booking Status</label>
-            <select
-              value={filters.status}
-              onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-              className="w-full px-3 py-2 border rounded-lg focus:ring-2 focus:ring-primary-500 focus:border-transparent"
-            >
-              <option value="all">All Status</option>
-              <option value="confirmed">Confirmed</option>
-              <option value="cancelled">Cancelled</option>
-              <option value="completed">Completed</option>
+      <div className="card p-5">
+        <div className="flex items-center justify-between mb-4">
+          <p className="font-semibold text-slate-700">Filters <span className="text-xs font-normal text-slate-400">(optional — defaults to current month)</span></p>
+          {(filters.startDate || filters.endDate || filters.status !== 'all') && (
+            <button className="text-xs text-red-500 hover:underline" onClick={() => setFilters({ startDate: '', endDate: '', status: 'all' })}>Clear filters</button>
+          )}
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <div><label className="label">Start Date</label><input type="date" className="input" value={filters.startDate} onChange={e => setFilters({ ...filters, startDate: e.target.value })} /></div>
+          <div><label className="label">End Date</label><input type="date" className="input" value={filters.endDate} onChange={e => setFilters({ ...filters, endDate: e.target.value })} /></div>
+          <div><label className="label">Booking Status</label>
+            <select className="input" value={filters.status} onChange={e => setFilters({ ...filters, status: e.target.value })}>
+              <option value="all">All</option><option value="confirmed">Confirmed</option><option value="cancelled">Cancelled</option><option value="completed">Completed</option>
             </select>
           </div>
         </div>
+        <p className="text-xs text-slate-400 mt-3">💡 Tip: Leave dates empty to download ALL records. Select a date to filter by that specific date.</p>
       </div>
 
-      {/* Report Cards */}
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-        {reports.map((report, index) => (
-          <motion.div
-            key={report.id}
-            initial={{ opacity: 0, y: 20 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ delay: index * 0.1 }}
-            className="bg-white rounded-xl shadow-lg p-6"
-          >
-            <div className="flex items-start justify-between">
-              <div className="flex items-center gap-4">
-                <div className={`${report.color} p-3 rounded-lg`}>
-                  <report.icon className="w-6 h-6 text-white" />
-                </div>
-                <div>
-                  <h3 className="text-lg font-semibold">{report.title}</h3>
-                  <p className="text-sm text-gray-500 mt-1">{report.description}</p>
-                </div>
-              </div>
-            </div>
-            <button
-              onClick={() => handleDownload(report.id)}
-              disabled={loading === report.id}
-              className={`mt-4 w-full flex items-center justify-center gap-2 py-3 px-4 rounded-lg text-white font-medium transition-colors ${
-                loading === report.id
-                  ? 'bg-gray-400 cursor-not-allowed'
-                  : `${report.color} hover:opacity-90`
-              }`}
-            >
-              {loading === report.id ? (
-                <>
-                  <FiFileText className="animate-spin" />
-                  Generating...
-                </>
-              ) : (
-                <>
-                  <FiDownload />
-                  Download CSV
-                </>
-              )}
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {reports.map(r => (
+          <div key={r.id} className="card p-6 hover:-translate-y-0.5 transition-all duration-200">
+            <div className={`w-12 h-12 ${r.color} rounded-2xl flex items-center justify-center mb-4`}><FiFileText size={22} /></div>
+            <h3 className="font-semibold text-slate-800 mb-1">{r.title}</h3>
+            <p className="text-slate-500 text-sm mb-5">{r.desc}</p>
+            <button className="btn btn-primary w-full gap-2" disabled={loading === r.id} onClick={() => handleDownload(r.id)}>
+              {loading === r.id ? 'Downloading...' : <><FiDownload size={14} /> Download CSV</>}
             </button>
-          </motion.div>
+          </div>
         ))}
       </div>
     </div>
   );
 };
-
 export default PartnerReports;

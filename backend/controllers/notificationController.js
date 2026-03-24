@@ -49,12 +49,8 @@ exports.sendBookingNotification = async (req, res) => {
     }
 
     await sendBookingConfirmation(booking, hotel, user, room);
-    res.json({
-      success: true,
-      message: 'Booking notification sent to hotel owner and user'
-    });
+    res.json({ success: true, message: 'Booking notification sent to hotel owner and user' });
   } catch (error) {
-    console.error('Error sending booking notification:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to send notification: ' + error.message
@@ -112,7 +108,6 @@ exports.sendCancellationNotification = async (req, res) => {
       message: 'Cancellation notification sent to hotel owner and user'
     });
   } catch (error) {
-    console.error('Error sending cancellation notification:', error);
     res.status(500).json({
       success: false,
       message: 'Failed to send notification: ' + error.message

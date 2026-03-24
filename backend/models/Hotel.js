@@ -36,6 +36,14 @@ const hotelSchema = new mongoose.Schema({
     type: String,
     default: ''
   },
+  checkInTime: {
+    type: String,
+    default: '10:00'
+  },
+  checkOutTime: {
+    type: String,
+    default: '09:00'
+  },
 
 
   images: [{
@@ -74,8 +82,11 @@ const hotelSchema = new mongoose.Schema({
   }
 });
 
-// Index for searching
+// Indexes
 hotelSchema.index({ location: 'text', name: 'text' });
+hotelSchema.index({ ownerId: 1 });
+hotelSchema.index({ city: 1 });
+hotelSchema.index({ isApproved: 1, rating: -1 });
 
 module.exports = mongoose.model('Hotel', hotelSchema);
 

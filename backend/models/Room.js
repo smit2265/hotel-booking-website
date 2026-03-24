@@ -41,5 +41,9 @@ const roomSchema = new mongoose.Schema({
   }
 });
 
+// Indexes
+roomSchema.index({ hotelId: 1 });
+roomSchema.index({ hotelId: 1, availability: 1 });
+
 module.exports = mongoose.model('Room', roomSchema);
 

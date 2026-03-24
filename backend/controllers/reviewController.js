@@ -38,6 +38,35 @@ exports.createReview = async (req, res) => {
       });
     }
 
+    // Verify booking — must be completed and belong to this user
+    const Booking = require('../models/Booking');
+    const booking = await Booking.findOne({
+      _id: bookingId,
+      userId: req.user._id,
+      hotelId,
+    });
+
+    if (!booking) {
+      return res.status(403).json({
+        success: false,
+        message: 'No valid booking found for this hotel'
+      });
+    }
+
+    if (booking.bookingStatus === 'cancelled') {
+      return res.status(403).json({
+        success: false,
+        message: 'You cannot review a cancelled booking'
+      });
+    }
+
+    if (booking.bookingStatus !== 'completed') {
+      return res.status(403).json({
+        success: false,
+        message: 'You can only review after your stay is completed'
+      });
+    }
+
     // Check if user already reviewed
     const existingReview = await Review.findOne({
       userId: req.user._id,
@@ -57,7 +86,7 @@ exports.createReview = async (req, res) => {
       bookingId: bookingId || null,
       rating,
       comment,
-      isApproved: req.user.role === 'admin' ? true : true
+      isApproved: true
     });
 
     // Update hotel rating

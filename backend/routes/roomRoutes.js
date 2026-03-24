@@ -5,11 +5,13 @@ const {
   getRoom, 
   createRoom, 
   updateRoom, 
-  deleteRoom 
+  deleteRoom,
+  getRoomAvailability
 } = require('../controllers/roomController');
 const { protect, authorize } = require('../middleware/auth');
 
 router.get('/hotel/:hotelId', getRoomsByHotel);
+router.get('/hotel/:hotelId/availability', getRoomAvailability);
 router.get('/:id', getRoom);
 router.post('/', protect, authorize('partner', 'admin'), createRoom);
 router.put('/:id', protect, authorize('partner', 'admin'), updateRoom);

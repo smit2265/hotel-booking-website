@@ -18,8 +18,8 @@ export const bookingService = {
     return response.data;
   },
 
-  cancelBooking: async (id) => {
-    const response = await axios.put(`${API_URL}/${id}/cancel`);
+  cancelBooking: async (id, reason) => {
+    const response = await axios.put(`${API_URL}/${id}/cancel`, { reason });
     return response.data;
   },
 
@@ -68,6 +68,11 @@ export const bookingService = {
   updateBookingStatus: async (bookingId, status) => {
     const response = await axios.put(`${API_URL}/${bookingId}/status`, { status });
     return response.data;
-  }
+  },
+
+  getUpcomingBookings: async () => {
+    const response = await axios.get(`${API_URL}/upcoming`);
+    return response.data;
+  },
 };
 

@@ -1,377 +1,241 @@
 import { useState, useEffect } from 'react';
-import { motion, AnimatePresence } from 'framer-motion';
-import { FiUser, FiMail, FiPhone, FiAlertTriangle, FiCheck, FiTrash2, FiFileText, FiX } from 'react-icons/fi';
+import { useNavigate } from 'react-router-dom';
 import adminService from '../../services/adminService';
 import { bookingService } from '../../services/bookingService';
-import useKeyboard from '../../hooks/useKeyboard';
+import { FiUsers, FiUserX, FiUserCheck, FiTrash2, FiBook, FiSearch, FiAlertTriangle, FiUser, FiPlus } from 'react-icons/fi';
+
+const statusBadge = (s) => s === 'confirmed' ? 'badge-green' : s === 'cancelled' ? 'badge-red' : s === 'completed' ? 'badge-blue' : 'badge-gray';
 
 const AdminUsers = () => {
+  const navigate = useNavigate();
   const [users, setUsers] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
+  const [search, setSearch] = useState('');
   const [actionModal, setActionModal] = useState({ show: false, type: '', userId: null });
-  const [bookingsModal, setBookingsModal] = useState({ show: false, userId: null, userName: '', bookings: [], loading: false });
+  const [bookingsModal, setBookingsModal] = useState({ show: false, userName: '', bookings: [], loading: false });
+  const [warningModal, setWarningModal] = useState(null);
+  const [warningReasons, setWarningReasons] = useState([]);
+  const [warningDeadline, setWarningDeadline] = useState('3 days');
+  const [sendingWarning, setSendingWarning] = useState(false);
 
-  useEffect(() => {
-    fetchUsers();
-  }, []);
+  const userWarningReasons = [
+    { value: 'fake-booking', label: 'Fake or fraudulent bookings' },
+    { value: 'abusive-behavior', label: 'Abusive behavior' },
+    { value: 'no-show', label: 'Frequent no-shows' },
+    { value: 'damage-property', label: 'Property damage' },
+    { value: 'violation-of-terms', label: 'Violation of terms' },
+    { value: 'refund-abuse', label: 'Refund abuse' }
+  ];
 
-  const closeActionModal = () => setActionModal({ show: false, type: '', userId: null });
-  const closeBookingsModal = () => setBookingsModal({ show: false, userId: null, userName: '', bookings: [], loading: false });
+  const handleSendWarning = async () => {
+    if (warningReasons.length === 0) { alert('Please select at least one reason'); return; }
+    setSendingWarning(true);
+    try {
+      await adminService.sendUserWarning(warningModal._id, warningReasons, warningDeadline);
+      alert('Warning email sent successfully!');
+      setWarningModal(null);
+      setWarningReasons([]);
+    } catch (err) { alert(err.response?.data?.message || 'Failed to send warning'); }
+    finally { setSendingWarning(false); }
+  };
 
-  useKeyboard({
-    Escape: () => { closeActionModal(); closeBookingsModal(); },
-    Enter: () => {
-      if (!actionModal.show) return;
-      if (actionModal.type === 'block') handleBlockUser();
-      else if (actionModal.type === 'unblock') handleUnblockUser();
-      else if (actionModal.type === 'delete') handleDeleteUser();
-    }
-  }, actionModal.show || bookingsModal.show);
+  useEffect(() => { fetchUsers(); }, []);
 
   const fetchUsers = async () => {
-    try {
-      const response = await adminService.getUsers();
-      setUsers(response.users || []);
-    } catch (error) {
-      console.error('Error fetching users:', error);
-    } finally {
-      setLoading(false);
-    }
+    try { const r = await adminService.getUsers(); setUsers(r.users || []); }
+    catch { } finally { setLoading(false); }
   };
 
   const fetchUserBookings = async (userId, userName) => {
-    setBookingsModal({ show: true, userId, userName, bookings: [], loading: true });
-    try {
-      const response = await bookingService.getUserBookings(userId);
-      setBookingsModal(prev => ({ ...prev, bookings: response.bookings || [], loading: false }));
-    } catch (error) {
-      console.error('Error fetching user bookings:', error);
-      setBookingsModal(prev => ({ ...prev, loading: false }));
-    }
+    setBookingsModal({ show: true, userName, bookings: [], loading: true });
+    try { const r = await bookingService.getUserBookings(userId); setBookingsModal(p => ({ ...p, bookings: r.bookings || [], loading: false })); }
+    catch { setBookingsModal(p => ({ ...p, loading: false })); }
   };
 
-  const handleBlockUser = async () => {
+  const handleAction = async () => {
     try {
-      await adminService.blockUser(actionModal.userId);
-      setUsers(users.map(u => 
-        u._id === actionModal.userId ? { ...u, isBlocked: true } : u
-      ));
+      if (actionModal.type === 'block') await adminService.blockUser(actionModal.userId);
+      else if (actionModal.type === 'unblock') await adminService.unblockUser(actionModal.userId);
+      else await adminService.deleteUser(actionModal.userId);
+      fetchUsers();
       setActionModal({ show: false, type: '', userId: null });
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to block user');
-    }
+    } catch (err) { alert(err.response?.data?.message || 'Failed'); }
   };
 
-  const handleUnblockUser = async () => {
-    try {
-      await adminService.unblockUser(actionModal.userId);
-      setUsers(users.map(u => 
-        u._id === actionModal.userId ? { ...u, isBlocked: false } : u
-      ));
-      setActionModal({ show: false, type: '', userId: null });
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to unblock user');
-    }
-  };
-
-  const handleDeleteUser = async () => {
-    try {
-      await adminService.deleteUser(actionModal.userId);
-      setUsers(users.filter(u => u._id !== actionModal.userId));
-      setActionModal({ show: false, type: '', userId: null });
-    } catch (error) {
-      alert(error.response?.data?.message || 'Failed to delete user');
-    }
-  };
-
-  const filteredUsers = users.filter(user => {
-    if (filter === 'all') return true;
-    if (filter === 'blocked') return user.isBlocked;
-    if (filter === 'partners') return user.role === 'partner';
-    return user.role === filter;
+  const filtered = users.filter(u => {
+    const matchFilter = filter === 'all' ? true : filter === 'blocked' ? u.isBlocked : u.role === filter;
+    const q = search.toLowerCase();
+    const matchSearch = !q || u.name?.toLowerCase().includes(q) || u.email?.toLowerCase().includes(q) || u.phone?.toLowerCase().includes(q);
+    return matchFilter && matchSearch;
   });
-
-  const stats = {
-    total: users.length,
-    users: users.filter(u => u.role === 'user').length,
-    partners: users.filter(u => u.role === 'partner').length,
-    blocked: users.filter(u => u.isBlocked).length,
-  };
+  const stats = [
+    { label: 'Total',    value: users.length,                                  border: 'border-l-blue-500',   ic: 'text-blue-600' },
+    { label: 'Users',    value: users.filter(u => u.role === 'user').length,    border: 'border-l-emerald-500', ic: 'text-emerald-600' },
+    { label: 'Partners', value: users.filter(u => u.role === 'partner').length, border: 'border-l-violet-500',  ic: 'text-violet-600' },
+    { label: 'Blocked',  value: users.filter(u => u.isBlocked).length,          border: 'border-l-red-500',    ic: 'text-red-600' },
+  ];
 
   return (
-    <div>
-      <motion.div
-        initial={{ opacity: 0, y: 20 }}
-        animate={{ opacity: 1, y: 0 }}
-        className="mb-8"
-      >
-        <h1 className="text-3xl font-bold text-gray-800 mb-2">Manage Users</h1>
-        <p className="text-gray-600">View and manage user accounts</p>
-      </motion.div>
+    <div className="space-y-5 animate-fade-in">
+      <div className="flex items-center justify-between">
+        <div><h2 className="page-title">Users</h2><p className="page-subtitle">Manage all registered users and partners</p></div>
+        <button onClick={() => navigate('/admin/users/add')} className="btn btn-primary gap-1">
+          <FiPlus size={16} /> Add User
+        </button>
+      </div>
 
-      {/* Stats */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
-        {[
-          { label: 'Total Users', value: stats.total },
-          { label: 'Regular Users', value: stats.users },
-          { label: 'Partners', value: stats.partners },
-          { label: 'Blocked', value: stats.blocked },
-        ].map((stat, index) => (
-          <div key={index} className="bg-white rounded-xl shadow-lg p-4 text-center">
-            <p className="text-2xl font-bold text-primary-600">{stat.value}</p>
-            <p className="text-gray-500 text-sm">{stat.label}</p>
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
+        {stats.map((s, i) => (
+          <div key={i} className={`stat-card border-l-4 ${s.border}`}>
+            <p className={`text-2xl font-black ${s.ic}`}>{s.value}</p>
+            <p className="text-xs text-slate-500 font-medium">{s.label}</p>
           </div>
         ))}
       </div>
 
-      {/* Filters */}
-      <div className="flex flex-wrap gap-2 mb-6">
-        {['all', 'user', 'partner', 'admin', 'blocked'].map(f => (
-          <button
-            key={f}
-            onClick={() => setFilter(f)}
-            className={`px-4 py-2 rounded-lg capitalize transition-colors ${
-              filter === f
-                ? 'bg-primary-600 text-white'
-                : 'bg-white text-gray-600 hover:bg-primary-50'
-            }`}
-          >
-            {f}
-          </button>
-        ))}
-      </div>
-
-      {/* Users Table */}
-      {loading ? (
-        <div className="space-y-4">
-          {[1, 2, 3, 4, 5].map(i => (
-            <div key={i} className="bg-white rounded-xl h-20 animate-pulse"></div>
+      <div className="card overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap items-center gap-2">
+          <div className="relative flex-1 min-w-[200px]">
+            <FiSearch size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+            <input className="w-full pl-8 pr-3 py-1.5 text-sm border border-slate-200 rounded-lg focus:outline-none focus:ring-2 focus:ring-primary-300"
+              placeholder="Search by name, email, phone..." value={search} onChange={e => setSearch(e.target.value)} />
+          </div>
+          {['all','user','partner','admin','blocked'].map(f => (
+            <button key={f} onClick={() => setFilter(f)}
+              className={`btn btn-sm capitalize ${filter === f ? 'btn-primary' : 'btn-secondary'}`}>{f}</button>
           ))}
         </div>
-      ) : filteredUsers.length > 0 ? (
-        <div className="bg-white rounded-xl shadow-lg overflow-hidden">
+
+        {loading ? (
+          <div className="p-5 space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-10 shimmer rounded-xl" />)}</div>
+        ) : filtered.length === 0 ? (
+          <div className="py-12 text-center text-slate-400">No users found.</div>
+        ) : (
           <div className="overflow-x-auto">
-            <table className="w-full">
-              <thead className="bg-gray-50">
-                <tr>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">User</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Role</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Status</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Joined</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Bookings</th>
-                  <th className="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Actions</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-gray-200">
-                {filteredUsers.map((user, index) => (
-                  <motion.tr
-                    key={user._id}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    transition={{ delay: index * 0.05 }}
-                  >
-                    <td className="px-6 py-4">
-                      <div className="flex items-center">
-                        <div className="w-10 h-10 bg-primary-100 rounded-full flex items-center justify-center">
-                          <span className="text-primary-600 font-semibold">
-                            {user.name?.charAt(0).toUpperCase()}
-                          </span>
-                        </div>
-                        <div className="ml-4">
-                          <p className="font-medium text-gray-900">{user.name}</p>
-                          <p className="text-sm text-gray-500">{user.email}</p>
-                        </div>
-                      </div>
-                    </td>
-                    <td className="px-6 py-4">
-                      <span className={`px-2 py-1 rounded text-xs ${
-                        user.role === 'admin' ? 'bg-purple-100 text-purple-800' :
-                        user.role === 'partner' ? 'bg-blue-100 text-blue-800' :
-                        'bg-green-100 text-green-800'
-                      }`}>
-                        {user.role}
-                      </span>
-                    </td>
-                    <td className="px-6 py-4">
-                      {user.isBlocked ? (
-                        <span className="text-red-600 text-sm flex items-center gap-1">
-                          <FiAlertTriangle /> Blocked
-                        </span>
-                      ) : (
-                        <span className="text-green-600 text-sm flex items-center gap-1">
-                          <FiCheck /> Active
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-6 py-4 text-sm text-gray-500">
-                      {new Date(user.createdAt).toLocaleDateString()}
-                    </td>
-                    <td className="px-6 py-4">
-                      <button
-                        onClick={() => fetchUserBookings(user._id, user.name)}
-                        className="flex items-center gap-1 px-3 py-1.5 bg-blue-50 text-blue-600 rounded-lg hover:bg-blue-100 text-sm"
-                      >
-                        <FiFileText /> View
+            <table className="table-auto w-full">
+              <thead><tr><th>Name</th><th>Email</th><th>Phone</th><th>Role</th><th>Status</th><th>Joined</th><th>Bookings</th><th>Actions</th></tr></thead>
+              <tbody>
+                {filtered.map(u => (
+                  <tr key={u._id}>
+                    <td className="font-medium text-slate-800">{u.name}</td>
+                    <td>{u.email}</td>
+                    <td>{u.phone || '—'}</td>
+                    <td><span className={`badge capitalize ${u.role === 'admin' ? 'badge-red' : u.role === 'partner' ? 'badge-yellow' : 'badge-blue'}`}>{u.role}</span></td>
+                    <td><span className={`badge ${u.isBlocked ? 'badge-red' : 'badge-green'}`}>{u.isBlocked ? 'Blocked' : 'Active'}</span></td>
+                    <td>{new Date(u.createdAt).toLocaleDateString('en-IN')}</td>
+                    <td>
+                      <button className="btn btn-sm btn-secondary gap-1" onClick={() => fetchUserBookings(u._id, u.name)}>
+                        <FiBook size={12} /> View
                       </button>
                     </td>
-                    <td className="px-6 py-4">
+                    <td>
                       <div className="flex gap-2">
-                        {user.isBlocked ? (
-                          <button
-                            onClick={() => setActionModal({ show: true, type: 'unblock', userId: user._id })}
-                            className="p-2 bg-green-50 rounded-lg hover:bg-green-100"
-                            title="Unblock"
-                          >
-                            <FiCheck className="text-green-600" />
-                          </button>
-                        ) : (
-                          <button
-                            onClick={() => setActionModal({ show: true, type: 'block', userId: user._id })}
-                            className="p-2 bg-yellow-50 rounded-lg hover:bg-yellow-100"
-                            title="Block"
-                          >
-                            <FiAlertTriangle className="text-yellow-600" />
-                          </button>
-                        )}
-                        <button
-                          onClick={() => setActionModal({ show: true, type: 'delete', userId: user._id })}
-                          className="p-2 bg-red-50 rounded-lg hover:bg-red-100"
-                          title="Delete"
-                        >
-                          <FiTrash2 className="text-red-600" />
-                        </button>
+                        {u.isBlocked
+                          ? <button className="btn btn-sm btn-secondary gap-1" onClick={() => setActionModal({ show: true, type: 'unblock', userId: u._id })}><FiUserCheck size={12} /> Unblock</button>
+                          : <button className="btn btn-sm btn-secondary gap-1" onClick={() => setActionModal({ show: true, type: 'block', userId: u._id })}><FiUserX size={12} /> Block</button>
+                        }
+                        <button className="btn btn-sm border border-amber-200 text-amber-600 hover:bg-amber-50 gap-1" onClick={() => setWarningModal(u)}><FiAlertTriangle size={12} /> Warn</button>
+                        <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => setActionModal({ show: true, type: 'delete', userId: u._id })}><FiTrash2 size={12} /> Delete</button>
                       </div>
                     </td>
-                  </motion.tr>
+                  </tr>
                 ))}
               </tbody>
             </table>
           </div>
-        </div>
-      ) : (
-        <div className="bg-white rounded-xl shadow-lg p-12 text-center">
-          <FiUser className="mx-auto text-4xl text-gray-300 mb-4" />
-          <p className="text-gray-500">No users found</p>
-        </div>
-      )}
+        )}
+      </div>
 
       {/* Action Modal */}
       {actionModal.show && (
-        <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-          <motion.div
-            initial={{ opacity: 0, scale: 0.9 }}
-            animate={{ opacity: 1, scale: 1 }}
-            className="bg-white rounded-xl p-6 max-w-md w-full mx-4"
-          >
-            <h3 className="text-xl font-semibold mb-4">
-              {actionModal.type === 'block' && 'Block User?'}
-              {actionModal.type === 'unblock' && 'Unblock User?'}
-              {actionModal.type === 'delete' && 'Delete User?'}
-            </h3>
-            <p className="text-gray-600 mb-6">
-              {actionModal.type === 'block' && 'Are you sure you want to block this user? They will not be able to login.'}
-              {actionModal.type === 'unblock' && 'Are you sure you want to unblock this user?'}
-              {actionModal.type === 'delete' && 'Are you sure you want to delete this user? This action cannot be undone.'}
+        <div className="modal-overlay">
+          <div className="modal-box p-6">
+            <h3 className="font-bold text-slate-800 text-lg mb-2 capitalize">{actionModal.type} User</h3>
+            <p className="text-slate-500 text-sm mb-5">
+              {actionModal.type === 'block' ? 'Block this user from accessing the platform?' : actionModal.type === 'unblock' ? 'Restore access for this user?' : 'Permanently delete this user? This cannot be undone.'}
             </p>
-            <div className="flex gap-4">
-              <button
-                onClick={() => {
-                  if (actionModal.type === 'block') handleBlockUser();
-                  else if (actionModal.type === 'unblock') handleUnblockUser();
-                  else handleDeleteUser();
-                }}
-                className={`btn flex-1 ${
-                  actionModal.type === 'delete' ? 'bg-red-500 text-white hover:bg-red-600' :
-                  actionModal.type === 'block' ? 'bg-yellow-500 text-white hover:bg-yellow-600' :
-                  'bg-green-500 text-white hover:bg-green-600'
-                }`}
-              >
-                Yes, {actionModal.type === 'block' ? 'Block' : actionModal.type === 'unblock' ? 'Unblock' : 'Delete'}
-              </button>
-              <button
-                onClick={() => closeActionModal()}
-                className="btn btn-outline flex-1"
-              >
-                Cancel
-              </button>
+            <div className="flex gap-3">
+              <button className="btn btn-secondary" onClick={() => setActionModal({ show: false, type: '', userId: null })}>Cancel</button>
+              <button className={`btn ${actionModal.type === 'delete' ? 'btn-danger' : 'btn-primary'}`} onClick={handleAction}>Confirm</button>
             </div>
-          </motion.div>
+          </div>
         </div>
       )}
 
-      {/* User Bookings Modal */}
-      <AnimatePresence>
-        {bookingsModal.show && (
-          <div className="fixed inset-0 bg-black/50 flex items-center justify-center z-50">
-            <motion.div
-              initial={{ opacity: 0, scale: 0.9, y: 20 }}
-              animate={{ opacity: 1, scale: 1, y: 0 }}
-              exit={{ opacity: 0, scale: 0.9, y: 20 }}
-              className="bg-white rounded-xl p-6 max-w-2xl w-full mx-4 max-h-[80vh] overflow-hidden flex flex-col"
-            >
-              <div className="flex justify-between items-center mb-4">
-                <h3 className="text-xl font-semibold">
-                  Bookings - {bookingsModal.userName}
-                </h3>
-                <button
-                  onClick={closeBookingsModal}
-                  className="p-2 hover:bg-gray-100 rounded-lg"
-                >
-                  <FiX className="text-xl" />
-                </button>
-              </div>
-              
-              <div className="flex-1 overflow-y-auto">
-                {bookingsModal.loading ? (
-                  <div className="flex justify-center py-8">
-                    <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-primary-600"></div>
-                  </div>
-                ) : bookingsModal.bookings.length > 0 ? (
-                  <div className="space-y-3">
-                    {bookingsModal.bookings.map((booking) => (
-                      <div key={booking._id} className="border rounded-lg p-4">
-                        <div className="flex justify-between items-start">
-                          <div>
-                            <p className="font-semibold">{booking.hotelId?.name || 'Hotel'}</p>
-                            <p className="text-sm text-gray-500">{booking.hotelId?.location}</p>
-                            <p className="text-sm mt-1">
-                              <span className="font-medium">Room:</span> {booking.roomId?.roomType}
-                            </p>
-                            <p className="text-sm">
-                              <span className="font-medium">Check-in:</span> {new Date(booking.checkIn).toLocaleDateString()}
-                              {' | '}
-                              <span className="font-medium">Check-out:</span> {new Date(booking.checkOut).toLocaleDateString()}
-                            </p>
-                          </div>
-                          <div className="text-right">
-                            <p className="font-bold text-lg">₹{booking.totalPrice}</p>
-                            <span className={`px-2 py-1 rounded text-xs ${
-                              booking.bookingStatus === 'confirmed' ? 'bg-green-100 text-green-800' :
-                              booking.bookingStatus === 'cancelled' ? 'bg-red-100 text-red-800' :
-                              'bg-yellow-100 text-yellow-800'
-                            }`}>
-                              {booking.bookingStatus}
-                            </span>
-                          </div>
-                        </div>
-                      </div>
-                    ))}
-                  </div>
-                ) : (
-                  <div className="text-center py-8 text-gray-500">
-                    <FiFileText className="mx-auto text-4xl mb-2 opacity-30" />
-                    <p>No bookings found for this user</p>
-                  </div>
+      {/* Bookings Modal */}
+      {bookingsModal.show && (
+        <div className="modal-overlay">
+          <div className="modal-box" style={{ maxWidth: 720 }}>
+            <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
+              <h3 className="font-bold text-slate-800">Bookings — {bookingsModal.userName}</h3>
+              <button className="btn btn-secondary btn-sm" onClick={() => setBookingsModal({ show: false, userName: '', bookings: [], loading: false })}>Close</button>
+            </div>
+            <div className="overflow-y-auto" style={{ maxHeight: 400 }}>
+              {bookingsModal.loading ? <div className="p-6 space-y-3">{[1,2,3].map(i => <div key={i} className="h-8 shimmer rounded-xl" />)}</div>
+                : bookingsModal.bookings.length === 0 ? <p className="p-6 text-slate-400 text-sm">No bookings found.</p>
+                : (
+                  <table className="table-auto w-full">
+                    <thead><tr><th>Hotel</th><th>Check-in</th><th>Check-out</th><th>Room</th><th>Total</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {bookingsModal.bookings.map(b => (
+                        <tr key={b._id}>
+                          <td>{b.hotelId?.name || '—'}</td>
+                          <td>{new Date(b.checkIn).toLocaleDateString('en-IN')}</td>
+                          <td>{new Date(b.checkOut).toLocaleDateString('en-IN')}</td>
+                          <td className="capitalize">{b.roomId?.roomType || '—'}</td>
+                          <td>₹{b.totalPrice?.toLocaleString('en-IN')}</td>
+                          <td><span className={`badge capitalize ${statusBadge(b.bookingStatus)}`}>{b.bookingStatus}</span></td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
                 )}
-              </div>
-            </motion.div>
+            </div>
           </div>
-        )}
-      </AnimatePresence>
+        </div>
+      )}
+
+      {/* Warning Modal */}
+      {warningModal && (
+        <div className="modal-overlay">
+          <div className="modal-box" style={{ maxWidth: 450 }}>
+            <div className="px-6 py-4 border-b border-slate-100 bg-amber-50">
+              <h3 className="font-bold text-amber-800 flex items-center gap-2"><FiAlertTriangle size={20} /> Send Warning</h3>
+              <p className="text-sm text-amber-600 mt-1">Sending warning to: {warningModal.name}</p>
+            </div>
+            <div className="p-6 space-y-4">
+              <div>
+                <label className="label">Select Reasons</label>
+                <div className="grid grid-cols-1 gap-2 max-h-48 overflow-y-auto">
+                  {userWarningReasons.map(r => (
+                    <label key={r.value} className="flex items-center gap-2 text-sm text-slate-600 cursor-pointer">
+                      <input type="checkbox" className="w-4 h-4" checked={warningReasons.includes(r.value)} onChange={e => setWarningReasons(e.target.checked ? [...warningReasons, r.value] : warningReasons.filter(x => x !== r.value))} />
+                      {r.label}
+                    </label>
+                  ))}
+                </div>
+              </div>
+              <div>
+                <label className="label">Deadline</label>
+                <select className="input" value={warningDeadline} onChange={e => setWarningDeadline(e.target.value)}>
+                  <option>1 day</option>
+                  <option>3 days</option>
+                  <option>7 days</option>
+                  <option>14 days</option>
+                </select>
+              </div>
+              <div className="flex gap-3 pt-2">
+                <button className="btn btn-primary flex-1" onClick={handleSendWarning} disabled={sendingWarning}>
+                  {sendingWarning ? 'Sending...' : 'Send Warning'}
+                </button>
+                <button className="btn btn-secondary" onClick={() => { setWarningModal(null); setWarningReasons([]); }}>Cancel</button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 };
-
 export default AdminUsers;
-

@@ -72,6 +72,15 @@ const bookingSchema = new mongoose.Schema({
     type: Date,
     default: null
   },
+  cancellationReason: {
+    type: String,
+    default: null
+  },
+  cancelledBy: {
+    type: String,
+    enum: ['user', 'partner', 'admin'],
+    default: null
+  },
   guestDetails: {
     name: String,
     email: String,
@@ -89,11 +98,21 @@ const bookingSchema = new mongoose.Schema({
     type: Number,
     default: 0
   },
+  reminderSentAt: {
+    type: Date,
+    default: null
+  },
   createdAt: {
     type: Date,
     default: Date.now
   }
 });
+
+// Indexes
+bookingSchema.index({ userId: 1 });
+bookingSchema.index({ hotelId: 1 });
+bookingSchema.index({ roomId: 1, bookingStatus: 1, checkIn: 1, checkOut: 1 });
+bookingSchema.index({ bookingStatus: 1, checkOut: 1 });
 
 module.exports = mongoose.model('Booking', bookingSchema);
 

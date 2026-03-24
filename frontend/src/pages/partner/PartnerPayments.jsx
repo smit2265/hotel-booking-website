@@ -1,131 +1,169 @@
 import { useState, useEffect } from 'react';
-import { motion } from 'framer-motion';
-import { FiCreditCard, FiCalendar, FiMapPin, FiUser } from 'react-icons/fi';
 import { paymentService } from '../../services/paymentService';
+import { payoutService } from '../../services/payoutService';
+import { FiDollarSign, FiPercent, FiClock, FiBook, FiInfo, FiCheck } from 'react-icons/fi';
 
-const statusStyle = {
-  paid:    'bg-green-100 text-green-700',
-  created: 'bg-yellow-100 text-yellow-700',
-  failed:  'bg-red-100 text-red-700',
-  refunded:'bg-blue-100 text-blue-700',
-};
-
-const methodIcon = { card: '💳', upi: '📱', netbanking: '🏦', wallet: '👛', unknown: '💰' };
+const MONTHS = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+const statusBadge = (s) => s === 'paid' ? 'badge-green' : s === 'refunded' ? 'badge-yellow' : s === 'partial_refund' ? 'badge-yellow' : s === 'paid_out' ? 'badge-blue' : 'badge-gray';
 
 const PartnerPayments = () => {
+  const [tab, setTab] = useState('transactions');
   const [payments, setPayments] = useState([]);
+  const [ledger, setLedger] = useState([]);
+  const [stats, setStats] = useState({});
+  const [payouts, setPayouts] = useState([]);
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    paymentService.getPartnerPayments()
-      .then(data => setPayments(data.payments || []))
-      .catch(console.error)
-      .finally(() => setLoading(false));
+    Promise.all([paymentService.getPartnerPayments(), payoutService.getPartnerEarnings(), payoutService.getPayoutHistory()])
+      .then(([p, e, ph]) => {
+        const ld = e.ledger || []; const s = e.stats || {};
+        const active = ld.filter(i => i.paymentStatus !== 'refunded');
+        
+        // Calculate from frontend if backend stats are not available
+        const frontendTotalEarnings = active.reduce((a, i) => a + (Number(i.hotelEarnings) || 0), 0);
+        const frontendTotalCommission = active.reduce((a, i) => a + (Number(i.commissionAmount) || 0), 0);
+        const frontendTotalBookings = active.length;
+        const frontendPendingEarnings = active.filter(i => i.paymentStatus === 'pending').reduce((a, i) => a + (Number(i.hotelEarnings) || 0), 0);
+        
+        setStats({ 
+          totalEarnings: (s.totalEarnings !== undefined && s.totalEarnings > 0) ? s.totalEarnings : frontendTotalEarnings, 
+          totalCommission: (s.totalCommission !== undefined && s.totalCommission > 0) ? s.totalCommission : frontendTotalCommission, 
+          totalBookings: (s.totalBookings !== undefined && s.totalBookings > 0) ? s.totalBookings : frontendTotalBookings, 
+          pendingEarnings: (s.pendingEarnings !== undefined && s.pendingEarnings > 0) ? s.pendingEarnings : frontendPendingEarnings 
+        });
+        setPayments(p.payments || []); setLedger(ld); setPayouts(ph.payouts || []);
+      }).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
-  const filtered = payments
-    .filter(p => filter === 'all' || p.status === filter)
-    .filter(p => !search || p.userId?.name?.toLowerCase().includes(search.toLowerCase()) || p.hotelId?.name?.toLowerCase().includes(search.toLowerCase()));
-
-  const revenue = payments.filter(p => p.status === 'paid').reduce((s, p) => s + p.amount, 0);
+  const ledgerMap = ledger.reduce((acc, l) => { if (l.bookingId?._id) acc[l.bookingId._id] = l; return acc; }, {});
+  const isRefunded = (s) => s === 'refunded' || s === 'partial_refund';
+  const filtered = payments.filter(p => filter === 'all' || (filter === 'refunded' ? isRefunded(p.status) : p.status === filter)).filter(p => !search || p.userId?.name?.toLowerCase().includes(search.toLowerCase()) || p.hotelId?.name?.toLowerCase().includes(search.toLowerCase()));
 
   return (
-    <div>
-      <div className="mb-6">
-        <h1 className="text-2xl font-bold text-gray-900">Payments</h1>
-        <p className="text-gray-500 text-sm mt-1">Payments received for your hotels</p>
-      </div>
+    <div className="space-y-5 animate-fade-in">
+      <div><h2 className="page-title">Payments & Earnings</h2><p className="page-subtitle">Track your revenue and payouts</p></div>
 
-      {/* Summary */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { label: 'Total Revenue', value: `₹${revenue.toLocaleString('en-IN')}`, color: 'text-green-600' },
-          { label: 'Transactions', value: payments.length, color: 'text-indigo-600' },
-          { label: 'Successful', value: payments.filter(p => p.status === 'paid').length, color: 'text-green-600' },
-          { label: 'Refunded', value: payments.filter(p => p.status === 'refunded').length, color: 'text-blue-600' },
-        ].map(s => (
-          <div key={s.label} className="bg-white rounded-xl border border-gray-100 p-4 shadow-sm">
-            <p className={`text-xl font-bold ${s.color}`}>{s.value}</p>
-            <p className="text-gray-500 text-xs mt-0.5">{s.label}</p>
-          </div>
-        ))}
+          { label: 'Net Earnings',             value: `₹${(stats.totalEarnings||0).toLocaleString('en-IN')}`,   border: 'border-l-emerald-500', bg: 'bg-emerald-50', ic: 'text-emerald-600', icon: FiDollarSign },
+          { label: 'Commission (15% of Gross)', value: `₹${(stats.totalCommission||0).toLocaleString('en-IN')}`, border: 'border-l-red-400',    bg: 'bg-red-50',    ic: 'text-red-500', icon: FiPercent },
+          { label: 'Pending Balance',    value: `₹${(stats.pendingEarnings||0).toLocaleString('en-IN')}`, border: 'border-l-amber-500',  bg: 'bg-amber-50',  ic: 'text-amber-600', icon: FiClock },
+          { label: 'Total Payouts',      value: `₹${(stats.paidOutEarnings||0).toLocaleString('en-IN')}`,   border: 'border-l-violet-500', bg: 'bg-violet-50',   ic: 'text-violet-600', icon: FiDollarSign },
+        ].map((s, i) => {
+          const Icon = s.icon;
+          return (
+            <div key={i} className={`stat-card border-l-4 ${s.border} ${s.bg}`}>
+              <div className={`w-10 h-10 ${s.bg} ${s.ic} rounded-xl flex items-center justify-center mb-2`}>
+                <Icon size={18} />
+              </div>
+              <p className={`text-2xl font-black ${s.ic}`}>{s.value}</p>
+              <p className="text-xs text-slate-500 font-medium">{s.label}</p>
+            </div>
+          );
+        })}
       </div>
 
-      {/* Controls */}
-      <div className="flex flex-wrap gap-3 mb-5">
-        <input value={search} onChange={e => setSearch(e.target.value)}
-          placeholder="Search guest or hotel..."
-          className="border border-gray-200 rounded-lg px-3 py-1.5 text-sm focus:ring-2 focus:ring-indigo-300 outline-none w-56" />
-        <div className="flex gap-2 flex-wrap">
-          {['all', 'paid', 'created', 'failed', 'refunded'].map(f => (
-            <button key={f} onClick={() => setFilter(f)}
-              className={`px-4 py-1.5 rounded-lg text-sm font-medium capitalize transition-colors ${filter === f ? 'bg-indigo-600 text-white' : 'bg-white border border-gray-200 text-gray-600 hover:border-indigo-300'}`}>
-              {f}
-            </button>
+      <div className="rounded-2xl p-5 text-white relative overflow-hidden mb-1"
+        style={{ background: 'linear-gradient(135deg, #1e3a8a 0%, #2563eb 60%, #3b82f6 100%)' }}>
+        <div className="absolute right-0 top-0 w-32 h-32 rounded-full opacity-10"
+          style={{ background: 'radial-gradient(circle, white, transparent)', transform: 'translate(30%, -30%)' }} />
+        <div className="relative z-10 flex items-start gap-3">
+          <div className="w-10 h-10 bg-white/20 rounded-xl flex items-center justify-center flex-shrink-0">
+            <FiInfo size={20} className="text-white" />
+          </div>
+          <div>
+            <h3 className="font-bold text-white mb-1">How Your Earnings Work</h3>
+            <p className="text-blue-100 text-sm font-medium">Platform charges <strong className="text-white">15% commission on the original room price</strong>. You receive the final paid amount minus that commission, paid out monthly by admin.</p>
+          </div>
+        </div>
+      </div>
+
+      <div className="card overflow-hidden">
+        <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap gap-2">
+          {[['transactions','Transactions'],['earnings','Earnings Ledger'],['payouts','Payout History']].map(([key, label]) => (
+            <button key={key} onClick={() => setTab(key)} className={`btn btn-sm ${tab === key ? 'btn-primary' : 'btn-secondary'}`}>{label}</button>
           ))}
         </div>
-      </div>
 
-      {/* Table */}
-      {loading ? (
-        <div className="space-y-3">{[1,2,3].map(i => <div key={i} className="h-16 bg-gray-100 rounded-xl animate-pulse" />)}</div>
-      ) : filtered.length === 0 ? (
-        <div className="bg-white rounded-xl border border-gray-100 p-12 text-center">
-          <FiCreditCard className="w-10 h-10 text-gray-300 mx-auto mb-3" />
-          <p className="text-gray-500">No payments found</p>
-        </div>
-      ) : (
-        <div className="bg-white rounded-xl border border-gray-100 shadow-sm overflow-hidden">
-          <table className="w-full text-sm">
-            <thead className="bg-gray-50 border-b border-gray-100">
-              <tr>
-                {['Payment ID', 'Guest', 'Hotel', 'Dates', 'Method', 'Amount', 'Status', 'Date'].map(h => (
-                  <th key={h} className="text-left px-4 py-3 text-xs font-semibold text-gray-500 uppercase tracking-wide">{h}</th>
-                ))}
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-gray-50">
-              {filtered.map((payment, i) => (
-                <motion.tr key={payment._id}
-                  initial={{ opacity: 0 }} animate={{ opacity: 1 }} transition={{ delay: i * 0.03 }}
-                  className="hover:bg-gray-50 transition-colors"
-                >
-                  <td className="px-4 py-3 font-mono text-xs text-gray-500">{(payment.paymentId || payment.orderId)?.slice(0, 18)}...</td>
-                  <td className="px-4 py-3">
-                    <div className="flex items-center gap-2">
-                      <div className="w-7 h-7 bg-indigo-100 rounded-full flex items-center justify-center text-indigo-600 text-xs font-bold">
-                        {payment.userId?.name?.charAt(0).toUpperCase() || '?'}
-                      </div>
-                      <div>
-                        <p className="font-medium text-gray-800">{payment.userId?.name || '—'}</p>
-                        <p className="text-gray-400 text-xs">{payment.userId?.email || '—'}</p>
-                      </div>
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-gray-700">{payment.hotelId?.name || '—'}</td>
-                  <td className="px-4 py-3 text-gray-500 text-xs">
-                    {payment.bookingId?.checkIn ? new Date(payment.bookingId.checkIn).toLocaleDateString('en-IN') : '—'}
-                    <br />
-                    {payment.bookingId?.checkOut ? new Date(payment.bookingId.checkOut).toLocaleDateString('en-IN') : '—'}
-                  </td>
-                  <td className="px-4 py-3 text-lg">{methodIcon[payment.method]}</td>
-                  <td className="px-4 py-3 font-bold text-gray-900">₹{payment.amount?.toLocaleString('en-IN')}</td>
-                  <td className="px-4 py-3">
-                    <span className={`text-xs font-medium px-2.5 py-0.5 rounded-full capitalize ${statusStyle[payment.status]}`}>
-                      {payment.status}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3 text-gray-400 text-xs">{new Date(payment.createdAt).toLocaleDateString('en-IN')}</td>
-                </motion.tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      )}
+        {loading ? (
+          <div className="p-5 space-y-3">{[1,2,3,4].map(i => <div key={i} className="h-10 shimmer rounded-xl" />)}</div>
+        ) : (
+          <div className="overflow-x-auto">
+            {tab === 'transactions' && (
+              <>
+                <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap gap-2">
+                  <input className="input py-1.5 text-sm w-48" placeholder="Search..." value={search} onChange={e => setSearch(e.target.value)} />
+                  {['all','paid','refunded'].map(f => <button key={f} onClick={() => setFilter(f)} className={`btn btn-sm capitalize ${filter === f ? 'btn-primary' : 'btn-secondary'}`}>{f === 'refunded' ? 'Refunded/Partial' : f}</button>)}
+                </div>
+                {filtered.length === 0 ? <p className="p-5 text-slate-400 text-sm">No transactions found.</p> : (
+                  <table className="table-auto w-full">
+                    <thead><tr><th>Payment ID</th><th>Guest</th><th>Hotel</th><th>Original</th><th>Discount</th><th>Paid</th><th>Commission</th><th>Your Earnings</th><th>Status</th><th>Date</th></tr></thead>
+                    <tbody>
+                      {filtered.map(p => { const l = ledgerMap[p.bookingId?._id]; return (
+                        <tr key={p._id}>
+                          <td className="font-mono text-xs">{(p.paymentId||p.orderId||'—').slice(0,14)}</td>
+                          <td>{p.userId?.name||'—'}</td><td>{p.hotelId?.name||'—'}</td>
+                          <td>{p.bookingId?.originalPrice > 0 ? `₹${p.bookingId.originalPrice.toLocaleString('en-IN')}` : `₹${p.amount?.toLocaleString('en-IN')}`}</td>
+                          <td className="text-red-500">{p.bookingId?.discountApplied > 0 ? `-₹${p.bookingId.discountApplied.toLocaleString('en-IN')}` : '—'}</td>
+                          <td className="font-semibold">₹{p.amount?.toLocaleString('en-IN')}</td>
+                          <td className="text-red-500">{l ? `-₹${l.commissionAmount?.toLocaleString('en-IN')}` : '—'}</td>
+                          <td className="text-emerald-600 font-semibold">{l ? `₹${l.hotelEarnings?.toLocaleString('en-IN')}` : '—'}</td>
+                          <td><span className={`badge ${statusBadge(p.status)}`}>{p.status === 'partial_refund' ? `Partial Refund (₹${p.refundAmount?.toLocaleString('en-IN')})` : p.status === 'refunded' ? `Refunded${p.refundAmount > 0 ? ` (₹${p.refundAmount?.toLocaleString('en-IN')})` : ''}` : p.status}</span></td>
+                          <td>{new Date(p.createdAt).toLocaleDateString('en-IN')}</td>
+                        </tr>
+                      );})}
+                    </tbody>
+                  </table>
+                )}
+              </>
+            )}
+
+            {tab === 'earnings' && (
+              ledger.length === 0 ? <p className="p-5 text-slate-400 text-sm">No earnings yet.</p> : (
+                <table className="table-auto w-full">
+                  <thead><tr><th>Hotel</th><th>Guest</th><th>Original</th><th>Discount</th><th>Final</th><th>Commission</th><th>Your Earnings</th><th>Status</th></tr></thead>
+                  <tbody>
+                    {ledger.map(l => (
+                      <tr key={l._id}>
+                        <td>{l.hotelId?.name||'—'}</td><td>{l.userId?.name||'—'}</td>
+                        <td>₹{(l.originalPrice||l.totalAmount)?.toLocaleString('en-IN')}</td>
+                        <td className="text-red-500">{l.discountAmount > 0 ? `-₹${l.discountAmount?.toLocaleString('en-IN')}` : '—'}</td>
+                        <td className="font-semibold">₹{(l.finalPaidAmount||l.totalAmount)?.toLocaleString('en-IN')}</td>
+                        <td className="text-red-500">-₹{l.commissionAmount?.toLocaleString('en-IN')}</td>
+                        <td className="text-emerald-600 font-semibold">₹{l.hotelEarnings?.toLocaleString('en-IN')}</td>
+                        <td><span className={`badge capitalize ${statusBadge(l.paymentStatus)}`}>{l.paymentStatus === 'paid_out' ? 'Paid Out' : l.paymentStatus === 'refunded' ? 'Refunded' : 'Pending'}</span></td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            )}
+
+            {tab === 'payouts' && (
+              payouts.length === 0 ? <p className="p-5 text-slate-400 text-sm">No payouts received yet. Payouts are processed monthly by admin.</p> : (
+                <table className="table-auto w-full">
+                  <thead><tr><th>Month</th><th>Bookings</th><th>Amount</th><th>Bank</th><th>Date</th></tr></thead>
+                  <tbody>
+                    {payouts.map(p => (
+                      <tr key={p._id}>
+                        <td className="font-medium">{MONTHS[p.month]} {p.year}</td>
+                        <td>{p.ledgerIds?.length || 0}</td>
+                        <td className="font-semibold text-emerald-600">₹{p.totalEarnings?.toLocaleString('en-IN')}</td>
+                        <td>{p.bankDetails?.bankName || '—'}</td>
+                        <td>{p.paidAt ? new Date(p.paidAt).toLocaleDateString('en-IN') : '—'}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              )
+            )}
+          </div>
+        )}
+      </div>
     </div>
   );
 };
-
 export default PartnerPayments;

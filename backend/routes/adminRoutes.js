@@ -8,6 +8,8 @@ const {
   unblockUser,
   togglePartnerBlock,
   unblockPartner,
+  approvePartner,
+  rejectPartner,
   deleteUser,
   getAllHotels,
   approveHotel,
@@ -18,6 +20,8 @@ const {
   getAllReviewsAdmin,
   deleteReviewAdmin,
   sendWarningEmail,
+  sendUserWarningEmail,
+  sendPartnerWarningEmail,
   getRecentActivities,
   generateBookingsReport,
   generateHotelsReport,
@@ -40,7 +44,13 @@ router.put('/users/:id/block', toggleUserBlock);
 router.put('/users/:id/unblock', unblockUser);
 router.put('/partners/:id/block', togglePartnerBlock);
 router.put('/partners/:id/unblock', unblockPartner);
+router.put('/partners/:id/approve', approvePartner);
+router.put('/partners/:id/reject', rejectPartner);
+router.put('/partners/:id/approve', approvePartner);
+router.put('/partners/:id/reject', rejectPartner);
 router.delete('/users/:id', deleteUser);
+router.post('/users/:id/warning', sendUserWarningEmail);
+router.post('/partners/:id/warning', sendPartnerWarningEmail);
 
 // Hotels management
 router.get('/hotels', getAllHotels);
