@@ -1,4 +1,5 @@
 const nodemailer = require('nodemailer');
+const { generateBookingBillPDF } = require('./pdfBill');
 
 // Create transporter - using Gmail SMTP
 const createTransporter = () => {
@@ -20,11 +21,20 @@ const getAdminEmail = () => {
   return process.env.ADMIN_EMAIL;
 };
 
-// Send booking confirmation email to hotel and user
+// Send booking confirmation email to hotel and user with PDF bill attachment
 const sendBookingConfirmation = async (booking, hotel, user, room) => {
   try {
     const transporter = createTransporter();
     const adminEmail = getAdminEmail();
+
+    // Generate PDF bill
+    let pdfBuffer = null;
+    try {
+      pdfBuffer = await generateBookingBillPDF(booking, hotel, user, room);
+    } catch (pdfError) {
+      console.error('Error generating PDF bill:', pdfError.message);
+      // Continue without PDF if generation fails
+    }
 
     // Email to Hotel Owner (Partner)
     const hotelMailOptions = {
@@ -59,11 +69,11 @@ const sendBookingConfirmation = async (booking, hotel, user, room) => {
       `
     };
 
-    // Email to User/Guest
+    // Email to User/Guest with PDF attachment
     const userMailOptions = {
       from: adminEmail,
       to: booking.guestDetails?.email || user.email,
-      subject: `Booking Confirmed - ${hotel.name}`,
+      subject: `Booking Confirmed - ${hotel.name} - Invoice Attached`,
       html: `
         <div style="font-family: Arial, sans-serif; padding: 20px; max-width: 600px; margin: 0 auto;">
           <div style="background: #4F46E5; color: white; padding: 20px; text-align: center; border-radius: 8px 8px 0 0;">
@@ -84,12 +94,23 @@ const sendBookingConfirmation = async (booking, hotel, user, room) => {
               <p><strong>Total Price:</strong> ₹${booking.totalPrice?.toLocaleString('en-IN') || '0'}</p>
             </div>
             
-            <p>Please present this email confirmation at check-in.</p>
+            <div style="background: #ECFDF5; padding: 12px; border-radius: 8px; margin: 16px 0; border-left: 4px solid #10B981;">
+              <p style="margin: 0; color: #065F46; font-size: 13px;"><strong>📎 Invoice Attached:</strong> Your booking invoice has been attached as a PDF file. Please save it for your records.</p>
+            </div>
+            
+            <p>Please present this email confirmation at check-in along with a valid ID.</p>
             <p>We look forward to hosting you!</p>
             <p style="color: #6B7280; font-size: 12px; margin-top: 20px;">This is an automated notification from Hotel Booking System.</p>
           </div>
         </div>
-      `
+      `,
+      attachments: pdfBuffer ? [
+        {
+          filename: `Hotel_Booking_Invoice_${booking._id.toString().slice(-8).toUpperCase()}.pdf`,
+          content: pdfBuffer,
+          contentType: 'application/pdf'
+        }
+      ] : []
     };
 
     // Send both emails
@@ -97,6 +118,7 @@ const sendBookingConfirmation = async (booking, hotel, user, room) => {
     await transporter.sendMail(userMailOptions);
     
     console.log('Booking confirmation emails sent to partner, user, and admin');
+    console.log(pdfBuffer ? 'PDF bill attached successfully' : 'PDF bill not attached');
     return true;
   } catch (error) {
     console.error('Error sending email:', error.message);
