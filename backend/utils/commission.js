@@ -1,21 +1,34 @@
 /**
- * Single source of truth for commission calculation.
- *
- * FULL REFUND:
- *   refund to user = finalPaidAmount (what they paid)
- *   commission=0, hotelEarnings=0, platformRevenue=0
- *
- * 50% REFUND:
- *   refund to user = 50% of finalPaidAmount
- *   partnerBase    = 50% of originalPrice
- *   commission     = 15% of partnerBase
- *   hotelEarnings  = partnerBase - commission  (= 85% of partnerBase)
- *   platformRevenue = commission - discountAmount  (can be negative = admin loss)
+ * PAYMENT DISTRIBUTION — Single source of truth
  *
  * NO REFUND:
- *   commission     = 15% of originalPrice
- *   hotelEarnings  = 85% of originalPrice
- *   platformRevenue = commission - discountAmount  (can be negative = admin loss)
+ *   Without discount:
+ *     partner     = 85% of originalPrice
+ *     commission  = 15% of originalPrice
+ *     platformRev = commission  (pure profit)
+ *
+ *   With discount:
+ *     partner     = 85% of originalPrice  (partner never penalised for coupon)
+ *     commission  = 15% of originalPrice
+ *     platformRev = commission - discount  (admin bears discount cost, can be negative)
+ *
+ * 50% REFUND:
+ *   Without discount:
+ *     user refund = 50% of originalPrice
+ *     partner     = 85% of (50% of originalPrice)
+ *     commission  = 15% of (50% of originalPrice)
+ *     platformRev = commission
+ *
+ *   With discount:
+ *     user refund = 50% of finalPaidAmount
+ *     partner     = 85% of (50% of originalPrice)
+ *     commission  = 15% of (50% of originalPrice)
+ *     platformRev = commission - discount  (admin bears discount cost, can be negative)
+ *
+ * FULL REFUND:
+ *   Without discount: user gets 100% of originalPrice back
+ *   With discount:    user gets finalPaidAmount back
+ *   partner=0, commission=0, platformRev=0
  */
 
 const COMMISSION_RATE = 15;
@@ -27,17 +40,17 @@ const calcCommission = ({ originalPrice, discountAmount = 0, finalPaidAmount, re
   }
 
   if (refundType === 'partial') {
-    const partnerBase      = originalPrice / 2;
-    const commissionAmount = Math.round(partnerBase * COMMISSION_RATE / 100);
-    const hotelEarnings    = Math.round(partnerBase - commissionAmount); // 85% of half original
-    const platformRevenue  = commissionAmount - discountAmount;          // admin bears full discount cost
+    const base            = originalPrice / 2;                               // 50% of original
+    const commissionAmount = Math.round(base * COMMISSION_RATE / 100);      // 15% of that
+    const hotelEarnings   = base - commissionAmount;                        // 85% of that
+    const platformRevenue = commissionAmount - discountAmount;              // admin bears discount
     return { commissionAmount, hotelEarnings, platformRevenue };
   }
 
   // No refund
-  const commissionAmount = Math.round(originalPrice * COMMISSION_RATE / 100);
-  const hotelEarnings    = Math.round(originalPrice * (100 - COMMISSION_RATE) / 100); // 85% of original
-  const platformRevenue  = commissionAmount - discountAmount; // admin bears full discount cost
+  const commissionAmount = Math.round(originalPrice * COMMISSION_RATE / 100); // 15% of original
+  const hotelEarnings    = originalPrice - commissionAmount;                  // 85% of original
+  const platformRevenue  = commissionAmount - discountAmount;                 // admin bears discount
   return { commissionAmount, hotelEarnings, platformRevenue };
 };
 

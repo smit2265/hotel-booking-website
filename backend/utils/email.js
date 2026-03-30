@@ -658,10 +658,45 @@ const sendPartnerRegistrationEmail = async (user) => {
   }
 };
 
+const sendPayoutRequestEmail = async (adminEmail, partner, amount, reason, requestId) => {
+  try {
+    const transporter = createTransporter();
+    await transporter.sendMail({
+      from: getAdminEmail(),
+      to: adminEmail,
+      subject: `Payout Request from ${partner.name} — ₹${amount.toLocaleString('en-IN')}`,
+      html: `
+        <div style="font-family:Arial,sans-serif;padding:20px;max-width:600px;margin:0 auto">
+          <div style="background:#F59E0B;color:white;padding:20px;text-align:center;border-radius:8px 8px 0 0">
+            <h2 style="margin:0">New Payout Request 💸</h2>
+          </div>
+          <div style="background:#F9FAFB;padding:20px;border:1px solid #E5E7EB">
+            <p>A partner has submitted a payout request that requires your attention.</p>
+            <div style="background:white;padding:15px;border-radius:8px;margin:20px 0;border-left:4px solid #F59E0B">
+              <p><strong>Partner:</strong> ${partner.name}</p>
+              <p><strong>Email:</strong> ${partner.email}</p>
+              <p><strong>Requested Amount:</strong> ₹${amount.toLocaleString('en-IN')}</p>
+              <p><strong>Reason:</strong> ${reason}</p>
+              <p><strong>Request ID:</strong> ${requestId}</p>
+              <p><strong>Submitted On:</strong> ${new Date().toLocaleDateString()}</p>
+            </div>
+            <p>Please log in to the admin dashboard to approve or reject this request.</p>
+            <p style="color:#6B7280;font-size:12px;margin-top:20px">This is an automated notification from HotelHub.</p>
+          </div>
+        </div>`
+    });
+    return true;
+  } catch (error) {
+    console.error('Payout request email error:', error.message);
+    return false;
+  }
+};
+
 module.exports = {
   sendBookingConfirmation,
   sendCancellationEmail,
   sendPayoutNotification,
+  sendPayoutRequestEmail,
   sendContactFormAcknowledgment,
   sendCheckInReminder,
   sendPasswordResetOTP,

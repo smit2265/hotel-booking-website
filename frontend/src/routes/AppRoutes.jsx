@@ -40,6 +40,8 @@ import PartnerReports from '../pages/partner/PartnerReports';
 import PartnerPayments from '../pages/partner/PartnerPayments';
 import PartnerProfile from '../pages/partner/PartnerProfile';
 import PartnerRooms from '../pages/partner/PartnerRooms';
+import PartnerMyBookings from '../pages/partner/PartnerMyBookings';
+import PartnerReviews from '../pages/partner/PartnerReviews';
 
 // Admin Pages
 import AdminDashboard from '../pages/admin/AdminDashboard';
@@ -55,6 +57,7 @@ import AdminReports from '../pages/admin/AdminReports';
 import AdminPayments from '../pages/admin/AdminPayments';
 import AdminProfile from '../pages/admin/AdminProfile';
 import AdminRooms from '../pages/admin/AdminRooms';
+import AdminMyBookings from '../pages/admin/AdminMyBookings';
 import UserPayments from '../pages/user/UserPayments';
 
 // Protected Route Component
@@ -150,7 +153,8 @@ const AppRoutes = () => {
         <Route path="add-hotel" element={<AddHotel />} />
         <Route path="edit-hotel/:hotelId" element={<AddHotel />} />
         <Route path="bookings" element={<PartnerBookings />} />
-        <Route path="my-bookings" element={<UserBookings />} />
+        <Route path="my-bookings" element={<PartnerMyBookings />} />
+        <Route path="reviews" element={<PartnerReviews />} />
         <Route path="feedback" element={<PartnerFeedback />} />
         <Route path="reports" element={<PartnerReports />} />
         <Route path="payments" element={<PartnerPayments />} />
@@ -176,7 +180,7 @@ const AppRoutes = () => {
         <Route path="edit-hotel/:hotelId" element={<AddHotel />} />
         <Route path="rooms" element={<AdminRooms />} />
         <Route path="bookings" element={<AdminBookings />} />
-        <Route path="my-bookings" element={<UserBookings />} />
+        <Route path="my-bookings" element={<AdminMyBookings />} />
         <Route path="reviews" element={<AdminReviews />} />
         <Route path="feedback" element={<AdminFeedback />} />
         <Route path="coupons" element={<AdminCoupons />} />

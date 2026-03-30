@@ -19,7 +19,8 @@ const Sidebar = ({ role }) => {
       { path: '/admin/add-hotel', label: 'Add Hotel', icon: FiPlus },
     ]},
     { section: 'Bookings & Finance', color: 'text-emerald-500', items: [
-      { path: '/admin/bookings',  label: 'Bookings',  icon: FiBook },
+      { path: '/admin/bookings',  label: 'All Bookings',  icon: FiBook },
+      { path: '/admin/my-bookings',  label: 'My Bookings',  icon: FiBook },
       { path: '/admin/payments',  label: 'Payments',  icon: FiDollarSign },
       { path: '/admin/coupons',   label: 'Coupons',   icon: FiTag },
       { path: '/admin/reports',   label: 'Reports',   icon: FiFileText },
@@ -42,9 +43,11 @@ const Sidebar = ({ role }) => {
       { path: '/partner/add-hotel', label: 'Add Hotel', icon: FiPlus },
     ]},
     { section: 'Business', color: 'text-amber-500', items: [
-      { path: '/partner/bookings',  label: 'Bookings',  icon: FiBook },
+      { path: '/partner/bookings',  label: 'All Bookings',  icon: FiBook },
+      { path: '/partner/my-bookings',  label: 'My Bookings',  icon: FiBook },
       { path: '/partner/payments',  label: 'Payments',  icon: FiDollarSign },
       { path: '/partner/reports',   label: 'Reports',   icon: FiFileText },
+      { path: '/partner/reviews',   label: 'Reviews',   icon: FiStar },
     ]},
     { section: 'Account', color: 'text-violet-500', items: [
       { path: '/partner/feedback',  label: 'Feedback',  icon: FiMessageSquare },

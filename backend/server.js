@@ -16,8 +16,11 @@ if (!process.env.JWT_EXPIRE) {
   process.env.JWT_EXPIRE = '7d';
 }
 
-// Connect to database
-connectDB();
+// Connect to database and sync all ledger records on startup
+const { syncLedger } = require('./utils/syncLedger');
+connectDB().then(() => {
+  syncLedger().then(() => console.log('Ledger sync complete')).catch(e => console.error('Ledger sync error:', e.message));
+});
 
 // Start reminder cron job
 const startReminderCron = require('./utils/reminderCron');
@@ -53,6 +56,7 @@ const couponRoutes = require('./routes/couponRoutes');
 const adminCouponRoutes = require('./routes/adminCouponRoutes');
 const paymentRoutes = require('./routes/paymentRoutes');
 const payoutRoutes = require('./routes/payoutRoutes');
+const notificationRoutes = require('./routes/notificationRoutes');
 
 // Mount routes
 app.use('/api/auth', authRoutes);
@@ -67,6 +71,7 @@ app.use('/api/coupons', couponRoutes);
 app.use('/api/payments', paymentRoutes);
 app.use('/api/admin/coupons', adminCouponRoutes);
 app.use('/api/payouts', payoutRoutes);
+app.use('/api/notifications', notificationRoutes);
 
 // Health check route
 app.get('/api/health', (req, res) => {

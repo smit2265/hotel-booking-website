@@ -10,7 +10,7 @@ const { calcCommission, COMMISSION_RATE } = require('../utils/commission');
 // @access  Private
 exports.createPaymentOrder = async (req, res) => {
   try {
-    const { bookingId, amount, method } = req.body;
+    const { bookingId, amount, method, cardDetails, upiDetails, bankDetails, walletDetails } = req.body;
 
     const booking = await Booking.findById(bookingId);
     if (!booking) {
@@ -25,8 +25,8 @@ exports.createPaymentOrder = async (req, res) => {
       .update(orderId + '|' + paymentId)
       .digest('hex');
 
-    // Create Payment record
-    await Payment.create({
+    // Prepare payment details based on method
+    const paymentDetails = {
       bookingId,
       userId: req.user._id,
       hotelId: booking.hotelId,
@@ -34,8 +34,34 @@ exports.createPaymentOrder = async (req, res) => {
       paymentId,
       amount,
       method: method || 'unknown',
-      status: 'created'
-    });
+      status: 'created',
+      transactionTime: new Date()
+    };
+
+    // Add card details if provided
+    if (method === 'card' && cardDetails) {
+      paymentDetails.cardType = cardDetails.cardType || 'Debit Card';
+      paymentDetails.cardNetwork = cardDetails.cardNetwork || 'Visa';
+      paymentDetails.cardLast4 = cardDetails.cardLast4 || paymentId.slice(-4);
+    }
+
+    // Add UPI details if provided
+    if (method === 'upi' && upiDetails) {
+      paymentDetails.upiId = upiDetails.upiId || `user@upi`;
+    }
+
+    // Add bank details if provided
+    if (method === 'netbanking' && bankDetails) {
+      paymentDetails.bankName = bankDetails.bankName || 'HDFC Bank';
+    }
+
+    // Add wallet details if provided
+    if (method === 'wallet' && walletDetails) {
+      paymentDetails.walletName = walletDetails.walletName || 'Paytm';
+    }
+
+    // Create Payment record with all details
+    await Payment.create(paymentDetails);
 
     booking.razorpayOrderId = orderId;
     await booking.save();
@@ -51,7 +77,7 @@ exports.createPaymentOrder = async (req, res) => {
 // @access  Private
 exports.verifyPayment = async (req, res) => {
   try {
-    const { razorpayOrderId, razorpayPaymentId, razorpaySignature, bookingId } = req.body;
+    const { razorpayOrderId, razorpayPaymentId, razorpaySignature, bookingId, paymentMethod, cardDetails, upiDetails, bankDetails, walletDetails } = req.body;
 
     const expectedSignature = crypto
       .createHmac('sha256', 'demo_secret')
@@ -73,10 +99,45 @@ exports.verifyPayment = async (req, res) => {
     booking.razorpaySignature = razorpaySignature;
     await booking.save();
 
+    // Prepare payment update data
+    const paymentUpdateData = { 
+      status: 'paid', 
+      paymentId: razorpayPaymentId, 
+      paidAt: new Date(),
+      transactionTime: new Date()
+    };
+
+    // Add method details if provided
+    if (paymentMethod) {
+      paymentUpdateData.method = paymentMethod;
+    }
+
+    // Add card details if provided
+    if (paymentMethod === 'card' && cardDetails) {
+      paymentUpdateData.cardType = cardDetails.cardType || 'Debit Card';
+      paymentUpdateData.cardNetwork = cardDetails.cardNetwork || 'Visa';
+      paymentUpdateData.cardLast4 = cardDetails.cardLast4 || razorpayPaymentId.slice(-4);
+    }
+
+    // Add UPI details if provided
+    if (paymentMethod === 'upi' && upiDetails) {
+      paymentUpdateData.upiId = upiDetails.upiId || 'user@upi';
+    }
+
+    // Add bank details if provided
+    if (paymentMethod === 'netbanking' && bankDetails) {
+      paymentUpdateData.bankName = bankDetails.bankName || 'HDFC Bank';
+    }
+
+    // Add wallet details if provided
+    if (paymentMethod === 'wallet' && walletDetails) {
+      paymentUpdateData.walletName = walletDetails.walletName || 'Paytm';
+    }
+
     // Update Payment record to paid
     const paymentRecord = await Payment.findOneAndUpdate(
       { orderId: razorpayOrderId },
-      { status: 'paid', paymentId: razorpayPaymentId, paidAt: new Date() },
+      paymentUpdateData,
       { new: true }
     );
 
@@ -139,6 +200,13 @@ exports.getMyPayments = async (req, res) => {
         obj.status = 'partial_refund';
         obj.refundAmount = bookingRefund;
       }
+      // Include payment method details
+      obj.cardType = p.cardType;
+      obj.cardNetwork = p.cardNetwork;
+      obj.cardLast4 = p.cardLast4;
+      obj.bankName = p.bankName;
+      obj.upiId = p.upiId;
+      obj.walletName = p.walletName;
       return obj;
     });
 
@@ -198,6 +266,13 @@ exports.getPartnerPayments = async (req, res) => {
       } else if (bookingPayStatus === 'refunded' && bookingRefund < obj.amount && bookingRefund > 0) {
         obj.status = 'partial_refund'; obj.refundAmount = bookingRefund;
       }
+      // Include payment method details
+      obj.cardType = p.cardType;
+      obj.cardNetwork = p.cardNetwork;
+      obj.cardLast4 = p.cardLast4;
+      obj.bankName = p.bankName;
+      obj.upiId = p.upiId;
+      obj.walletName = p.walletName;
       return obj;
     });
 
@@ -241,7 +316,7 @@ exports.getAllPayments = async (req, res) => {
       .populate('userId', 'name email')
       .sort({ createdAt: -1 });
 
-    // Sync payment status with booking's actual paymentStatus
+    // Sync payment status with booking's actual paymentStatus and include payment details
     const normalizedPayments = payments.map(p => {
       const obj = p.toObject();
       const bookingPayStatus = p.bookingId?.paymentStatus;
@@ -251,6 +326,13 @@ exports.getAllPayments = async (req, res) => {
       } else if (bookingPayStatus === 'refunded' && bookingRefund < obj.amount && bookingRefund > 0) {
         obj.status = 'partial_refund'; obj.refundAmount = bookingRefund;
       }
+      // Include payment method details
+      obj.cardType = p.cardType;
+      obj.cardNetwork = p.cardNetwork;
+      obj.cardLast4 = p.cardLast4;
+      obj.bankName = p.bankName;
+      obj.upiId = p.upiId;
+      obj.walletName = p.walletName;
       return obj;
     });
 

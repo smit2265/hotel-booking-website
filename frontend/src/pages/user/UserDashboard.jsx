@@ -5,6 +5,7 @@ import { hotelService } from '../../services/hotelService';
 import { bookingService } from '../../services/bookingService';
 import { useAuth } from '../../context/AuthContext';
 import HotelCard from '../../components/HotelCard';
+import { resolveImg, hotelImg } from '../../data/hotelImages';
 
 const UserDashboard = () => {
   const { user } = useAuth();
@@ -110,8 +111,9 @@ const UserDashboard = () => {
             {bookings.map(b => (
               <div key={b._id} className="flex items-center gap-3 px-5 py-3 hover:bg-slate-50 transition-colors">
                 <div className="w-10 h-8 rounded-lg overflow-hidden bg-slate-100 flex-shrink-0">
-                  <img src={b.hotelId?.images?.[0] || 'https://images.unsplash.com/photo-1566073771259-6a8506099945?w=80'}
-                    alt="" className="w-full h-full object-cover" />
+                  <img src={resolveImg(b.hotelId?.images?.[0], b.hotelId?._id)}
+                    alt="" className="w-full h-full object-cover"
+                    onError={e => { e.target.src = hotelImg(b.hotelId?._id); }} />
                 </div>
                 <div className="flex-1 min-w-0">
                   <p className="text-sm font-semibold text-slate-700 truncate">{b.hotelId?.name}</p>

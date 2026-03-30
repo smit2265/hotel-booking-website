@@ -2,6 +2,7 @@ const Booking = require('../models/Booking');
 const Hotel = require('../models/Hotel');
 const User = require('../models/User');
 const Room = require('../models/Room');
+const Payment = require('../models/Payment');
 const { generateBookingBillPDF } = require('../utils/pdfBill');
 
 // @desc    Generate booking bill/invoice in PDF format
@@ -28,8 +29,12 @@ exports.generateBookingBill = async (req, res) => {
     const user  = booking.userId;
     const room  = booking.roomId;
 
-    // Generate PDF bill
-    const pdfBuffer = await generateBookingBillPDF(booking, hotel, user, room);
+    // Fetch payment details for the bill
+    const payment = await Payment.findOne({ bookingId: booking._id })
+      .sort({ createdAt: -1 });
+
+    // Generate PDF bill with payment details
+    const pdfBuffer = await generateBookingBillPDF(booking, hotel, user, room, payment);
 
     // Send PDF as response
     res.setHeader('Content-Type', 'application/pdf');

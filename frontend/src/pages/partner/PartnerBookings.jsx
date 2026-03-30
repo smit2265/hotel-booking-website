@@ -117,11 +117,13 @@ const PartnerBookings = () => {
         ) : (
           <div className="overflow-x-auto">
             <table className="table-auto w-full">
-              <thead><tr><th>Hotel</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th>Amount</th><th>Status</th></tr></thead>
+              <thead><tr><th>Hotel</th><th>Room Type</th><th>Rooms</th><th>Guest</th><th>Check-in</th><th>Check-out</th><th>Amount</th><th>Status</th></tr></thead>
               <tbody>
                 {filtered.map(b => (
                   <tr key={b._id}>
                     <td className="font-medium text-slate-800">{b.hotelId?.name || '—'}</td>
+                    <td>{b.roomId?.roomType ? b.roomId.roomType.charAt(0).toUpperCase() + b.roomId.roomType.slice(1) : 'Standard'}</td>
+                    <td>{b.numberOfRooms || 1}</td>
                     <td>{b.guestDetails?.name || '—'}</td>
                     <td>{new Date(b.checkIn).toLocaleDateString('en-IN')}</td>
                     <td>{new Date(b.checkOut).toLocaleDateString('en-IN')}</td>

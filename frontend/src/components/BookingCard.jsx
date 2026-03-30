@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FiCalendar, FiMapPin, FiMoon, FiStar, FiTag, FiDownload } from 'react-icons/fi';
+import { FiCalendar, FiMapPin, FiMoon, FiStar, FiTag, FiDownload, FiTrash2 } from 'react-icons/fi';
 import { useNavigate } from 'react-router-dom';
 import { bookingService } from '../services/bookingService';
 
@@ -26,7 +26,7 @@ const statusBadge = (s) => {
   return 'badge-gray';
 };
 
-const BookingCard = ({ booking, onCancel, onReview, reviewedHotelIds = new Set() }) => {
+const BookingCard = ({ booking, onCancel, onReview, onDeleteReview, reviewedHotelIds = new Set() }) => {
   const navigate = useNavigate();
   const [downloading, setDownloading] = useState(false);
 
@@ -48,16 +48,17 @@ const BookingCard = ({ booking, onCancel, onReview, reviewedHotelIds = new Set()
     setDownloading(true);
     try {
       const response = await bookingService.downloadBookingBill(booking._id);
-      const url = window.URL.createObjectURL(new Blob([response.data]));
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `booking_bill_${booking._id}.txt`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
+      const url = window.URL.createObjectURL(new Blob([response.data], { type: 'application/pdf' }));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `Hotel_Booking_Invoice_${booking._id.toString().slice(-8).toUpperCase()}.pdf`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
       window.URL.revokeObjectURL(url);
     } catch (err) {
-      alert(err.response?.data?.message || 'Failed to download bill');
+      console.error('Download error:', err);
+      alert(err.response?.data?.message || 'Failed to download bill. Please try again.');
     } finally {
       setDownloading(false);
     }
@@ -81,6 +82,9 @@ const BookingCard = ({ booking, onCancel, onReview, reviewedHotelIds = new Set()
               <p className="text-xs text-slate-400 flex items-center gap-1 mt-1">
                 <FiMapPin size={11} />
                 <span className="truncate">{booking.hotelId?.address || booking.hotelId?.city || 'Location'}</span>
+              </p>
+              <p className="text-xs text-primary-600 font-medium mt-1">
+                Room: {booking.roomId?.roomType ? booking.roomId.roomType.charAt(0).toUpperCase() + booking.roomId.roomType.slice(1) : 'Standard'}
               </p>
             </div>
             <span className={`badge flex-shrink-0 ${statusBadge(booking.bookingStatus)}`}>{booking.bookingStatus}</span>
@@ -139,7 +143,7 @@ const BookingCard = ({ booking, onCancel, onReview, reviewedHotelIds = new Set()
                 <button onClick={handleDownloadBill} disabled={downloading}
                   className="btn btn-sm border border-slate-200 text-slate-600 hover:bg-slate-50 gap-1">
                   <FiDownload size={12} />
-                  {downloading ? 'Downloading...' : 'Download Bill'}
+                  {downloading ? 'Downloading...' : 'Download Invoice'}
                 </button>
               )}
               {isConfirmed && (
@@ -150,6 +154,12 @@ const BookingCard = ({ booking, onCancel, onReview, reviewedHotelIds = new Set()
                   className="btn btn-sm border border-primary-200 text-primary-600 hover:bg-primary-50 gap-1">
                   <FiStar size={12} />
                   {reviewedHotelIds.has(booking.hotelId?._id) ? 'Edit Review' : 'Write Review'}
+                </button>
+              )}
+              {isCompleted && reviewedHotelIds.has(booking.hotelId?._id) && onDeleteReview && (
+                <button onClick={() => onDeleteReview(booking.hotelId?._id)}
+                  className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1">
+                  <FiTrash2 size={12} /> Delete Review
                 </button>
               )}
             </div>

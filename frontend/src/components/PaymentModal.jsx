@@ -101,15 +101,14 @@ const PaymentModal = ({ isOpen, onClose, booking, totalAmount, onPaymentSuccess,
     try {
       const response = await bookingService.createBooking(booking);
       const bookingId = response.booking._id;
-      await new Promise(r => setTimeout(r, 2000));
+      await new Promise(r => setTimeout(r, 500));
 
       setCurrentStep(1);
       const orderData = await paymentService.createOrder(bookingId, totalAmount, tab);
-      await new Promise(r => setTimeout(r, 1000));
+      await new Promise(r => setTimeout(r, 300));
 
       setCurrentStep(2);
       await paymentService.verifyPayment(orderData.orderId, orderData.paymentId, orderData.signature, bookingId);
-      await new Promise(r => setTimeout(r, 1000));
 
       setReceipt({
         paymentId: orderData.paymentId,
@@ -119,7 +118,7 @@ const PaymentModal = ({ isOpen, onClose, booking, totalAmount, onPaymentSuccess,
         time: new Date().toLocaleString('en-IN'),
       });
       setStage('success');
-      setTimeout(() => onPaymentSuccess({ paymentId: orderData.paymentId }), 2500);
+      setTimeout(() => onPaymentSuccess({ paymentId: orderData.paymentId }), 500);
     } catch (err) {
       onPaymentError(err.message || 'Payment failed');
       setStage('form');

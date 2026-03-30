@@ -4,6 +4,7 @@ const Booking = require('../models/Booking');
 const Review = require('../models/Review');
 const Room = require('../models/Room');
 const CommissionLedger = require('../models/CommissionLedger');
+const Notification = require('../models/Notification');
 const { validateObjectId } = require('../middleware/auth');
 const { sendWarningEmail, sendUserWarningEmail, sendPartnerWarningEmail, userWarningReasons, partnerWarningReasons } = require('../utils/warningEmail');
 const { sendHotelApprovalEmail, sendPartnerApprovalNotification } = require('../utils/email');
@@ -102,7 +103,7 @@ exports.getDashboardStats = async (req, res) => {
 exports.getAllUsers = async (req, res) => {
   try {
     // Fetch all users including partners and admins
-    const users = await User.find().sort({ createdAt: -1 });
+    const users = await User.find().populate('favorites', 'name location').sort({ createdAt: -1 });
 
     res.json({
       success: true,
@@ -450,6 +451,18 @@ exports.approveHotel = async (req, res) => {
       sendHotelApprovalEmail(hotel.ownerId, hotel.name).catch(() => {});
     }
 
+    // Create notification for partner
+    if (hotel.ownerId?._id) {
+      await Notification.create({
+        userId: hotel.ownerId._id,
+        type: 'hotel_approved',
+        title: 'Hotel Approved! 🎉',
+        message: `Your hotel "${hotel.name}" has been approved and is now live on HotelHub.`,
+        relatedId: hotel._id,
+        relatedType: 'hotel'
+      });
+    }
+
     res.json({
       success: true,
       message: 'Hotel approved successfully',
@@ -465,6 +478,7 @@ exports.approveHotel = async (req, res) => {
 // @access  Private (Admin)
 exports.rejectHotel = async (req, res) => {
   try {
+    const { reason } = req.body;
     const hotel = await Hotel.findByIdAndUpdate(
       req.params.id,
       { isApproved: false },
@@ -475,6 +489,21 @@ exports.rejectHotel = async (req, res) => {
       return res.status(404).json({
         success: false,
         message: 'Hotel not found'
+      });
+    }
+
+    // Create notification for partner
+    if (hotel.ownerId?._id) {
+      const rejectMessage = reason 
+        ? `Your hotel "${hotel.name}" has been rejected. Reason: ${reason}` 
+        : `Your hotel "${hotel.name}" has been rejected.`;
+      await Notification.create({
+        userId: hotel.ownerId._id,
+        type: 'hotel_rejected',
+        title: 'Hotel Rejected',
+        message: rejectMessage,
+        relatedId: hotel._id,
+        relatedType: 'hotel'
       });
     }
 

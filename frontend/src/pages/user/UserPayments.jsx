@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { paymentService } from '../../services/paymentService';
 
-const statusBadge = (s) => s === 'paid' ? 'badge-green' : s === 'refunded' ? 'badge-yellow' : s === 'partial_refund' ? 'badge-yellow' : s === 'failed' ? 'badge-red' : 'badge-gray';
+const statusBadge = (s) => s === 'paid' ? 'badge-green' : s === 'refunded' ? 'badge-yellow' : s === 'partial_refund' ? 'badge-yellow' : 'badge-gray';
 
 const UserPayments = () => {
   const [payments, setPayments] = useState([]);
@@ -42,8 +42,8 @@ const UserPayments = () => {
 
       <div className="card overflow-hidden">
         <div className="px-5 py-3 border-b border-slate-100 flex flex-wrap gap-2">
-          {['all','paid','failed','refunded'].map(f => (
-            <button key={f} onClick={() => setFilter(f)} className={`btn btn-sm capitalize ${filter === f ? 'btn-primary' : 'btn-secondary'}`}>{f}</button>
+          {['all','paid','refunded'].map(f => (
+            <button key={f} onClick={() => setFilter(f)} className={`btn btn-sm capitalize ${filter === f ? 'btn-primary' : 'btn-secondary'}`}>{f === 'refunded' ? 'Refunded' : f === 'paid' ? 'Paid' : 'All'}</button>
           ))}
         </div>
 
@@ -72,7 +72,7 @@ const UserPayments = () => {
                             ? `Partial Refund (₹${p.refundAmount?.toLocaleString('en-IN')})`
                             : p.status === 'refunded'
                               ? `Refunded${p.refundAmount > 0 ? ` (₹${p.refundAmount?.toLocaleString('en-IN')})` : ''}`
-                              : p.status}
+                              : p.status === 'failed' ? 'Pending' : p.status === 'created' ? 'Pending' : p.status}
                         </span>
                       </td>
                       <td>{new Date(p.createdAt).toLocaleDateString('en-IN')}</td>

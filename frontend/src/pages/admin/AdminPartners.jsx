@@ -108,10 +108,10 @@ const AdminPartners = () => {
       {/* Stat cards */}
       <div className="grid grid-cols-2 sm:grid-cols-4 gap-4">
         {[
-          { label: 'Total Partners', value: partners.length,                                       bg: '#eff6ff', ic: '#2563eb' },
-          { label: 'Active',         value: partners.filter(p => !p.isBlocked).length,             bg: '#ecfdf5', ic: '#059669' },
-          { label: 'Blocked',        value: partners.filter(p => p.isBlocked).length,              bg: '#fef2f2', ic: '#dc2626' },
-          { label: 'Total Hotels',   value: partners.reduce((s, p) => s + (p.hotels?.length||0),0), bg: '#fffbeb', ic: '#d97706' },
+          { label: 'Total Partners', value: partners.length,                                           bg: '#eff6ff', ic: '#2563eb' },
+          { label: 'Active',        value: partners.filter(p => p.approvalStatus === 'approved' && !p.isBlocked).length, bg: '#ecfdf5', ic: '#059669' },
+          { label: 'Blocked',       value: partners.filter(p => p.isBlocked).length,                 bg: '#fef2f2', ic: '#dc2626' },
+          { label: 'Total Hotels',  value: partners.reduce((s, p) => s + (p.hotels?.length||0),0),   bg: '#fffbeb', ic: '#d97706' },
         ].map((s, i) => (
           <div key={i} className="card p-5">
             <div className="w-10 h-10 rounded-xl flex items-center justify-center mb-3" style={{ background: s.bg }}>
@@ -255,6 +255,16 @@ const AdminPartners = () => {
                             <FiUserX size={13} /> Block
                           </button>
                         )}
+                        <button onClick={() => setWarningModal(p)}
+                          className="btn btn-sm px-3"
+                          style={{ background: '#fffbeb', color: '#d97706', border: '1px solid #fde68a' }}>
+                          <FiAlertTriangle size={14} />
+                        </button>
+                        <button onClick={() => handleDelete(p._id)}
+                          className="btn btn-sm px-3"
+                          style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
+                          <FiTrash2 size={14} />
+                        </button>
                       </>
                     )}
                     {p.approvalStatus === 'rejected' && (
@@ -264,16 +274,6 @@ const AdminPartners = () => {
                         <FiCheck size={13} /> Approve
                       </button>
                     )}
-                    <button onClick={() => setWarningModal(p)}
-                      className="btn btn-sm px-3"
-                      style={{ background: '#fffbeb', color: '#d97706', border: '1px solid #fde68a' }}>
-                      <FiAlertTriangle size={14} />
-                    </button>
-                    <button onClick={() => handleDelete(p._id)}
-                      className="btn btn-sm px-3"
-                      style={{ background: '#fef2f2', color: '#dc2626', border: '1px solid #fecaca' }}>
-                      <FiTrash2 size={14} />
-                    </button>
                   </div>
                 </div>
               </div>

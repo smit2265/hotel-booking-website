@@ -10,6 +10,7 @@ const UserBookings = () => {
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState('all');
   const [reviewedHotelIds, setReviewedHotelIds] = useState(new Set());
+  const [reviewMap, setReviewMap] = useState({});
   const [cancelModal, setCancelModal] = useState({ show: false, bookingId: null, reason: '' });
   const [reviewModal, setReviewModal] = useState({ open: false, bookingId: null, hotelId: null, existingReview: null });
   const [newReview, setNewReview] = useState({ rating: 5, comment: '' });
@@ -20,8 +21,12 @@ const UserBookings = () => {
   useEffect(() => {
     const ids = bookings.filter(b => b.bookingStatus === 'completed').map(b => b.hotelId?._id).filter(Boolean);
     if (!ids.length) return;
-    Promise.all(ids.map(hid => reviewService.getMyReview(hid).then(d => d.review ? hid : null).catch(() => null)))
-      .then(results => setReviewedHotelIds(new Set(results.filter(Boolean))));
+    Promise.all(ids.map(hid => reviewService.getMyReview(hid).then(d => d.review ? { hid, review: d.review } : null).catch(() => null)))
+      .then(results => {
+        const filtered = results.filter(Boolean);
+        setReviewedHotelIds(new Set(filtered.map(x => x.hid)));
+        setReviewMap(Object.fromEntries(filtered.map(x => [x.hid, x.review])));
+      });
   }, [bookings]);
 
   const fetchBookings = async () => {
@@ -41,13 +46,27 @@ const UserBookings = () => {
     } catch (err) { alert(err.response?.data?.message || 'Cancel failed'); }
   };
 
+  const handleDeleteReview = async (hotelId) => {
+    if (!window.confirm('Delete your review for this hotel?')) return;
+    try {
+      const review = reviewMap[hotelId];
+      if (!review) return;
+      await reviewService.deleteReview(review._id);
+      setReviewedHotelIds(prev => { const s = new Set(prev); s.delete(hotelId); return s; });
+      setReviewMap(prev => { const m = { ...prev }; delete m[hotelId]; return m; });
+    } catch (err) { alert(err.response?.data?.message || 'Failed to delete review'); }
+  };
+
   const handleSubmitReview = async (e) => {
     e.preventDefault();
     if (!newReview.comment.trim()) return;
     setSubmittingReview(true);
     try {
       if (reviewModal.existingReview) await reviewService.updateReview(reviewModal.existingReview._id, { rating: newReview.rating, comment: newReview.comment });
-      else await reviewService.createReview({ hotelId: reviewModal.hotelId, bookingId: reviewModal.bookingId, rating: newReview.rating, comment: newReview.comment });
+      else {
+        const res = await reviewService.createReview({ hotelId: reviewModal.hotelId, bookingId: reviewModal.bookingId, rating: newReview.rating, comment: newReview.comment });
+        setReviewMap(prev => ({ ...prev, [reviewModal.hotelId]: res.review }));
+      }
       setReviewedHotelIds(prev => new Set([...prev, reviewModal.hotelId]));
       setReviewModal({ open: false, bookingId: null, hotelId: null, existingReview: null });
       setNewReview({ rating: 5, comment: '' });
@@ -97,6 +116,7 @@ const UserBookings = () => {
         <div>{filtered.map(booking => (
           <BookingCard key={booking._id} booking={booking} reviewedHotelIds={reviewedHotelIds}
             onCancel={(id) => setCancelModal({ show: true, bookingId: id, reason: '' })}
+            onDeleteReview={handleDeleteReview}
             onReview={async (bookingId, hotelId) => {
               try { const d = await reviewService.getMyReview(hotelId); setNewReview(d.review ? { rating: d.review.rating, comment: d.review.comment } : { rating: 5, comment: '' }); setReviewModal({ open: true, bookingId, hotelId, existingReview: d.review || null }); }
               catch { setNewReview({ rating: 5, comment: '' }); setReviewModal({ open: true, bookingId, hotelId, existingReview: null }); }

@@ -20,6 +20,9 @@ const AdminPayments = () => {
   const [processing, setProcessing] = useState(null);
   const [payoutDates, setPayoutDates] = useState({});
   const [calculatedPayouts, setCalculatedPayouts] = useState({});
+  const [payoutRequests, setPayoutRequests] = useState([]);
+  const [resolvingId, setResolvingId] = useState(null);
+  const [resolveForm, setResolveForm] = useState({ status: '', adminNote: '' });
 
   // Calculate partial payout when date is selected
   const calculatePartialPayout = (partnerId, selectedDate) => {
@@ -45,8 +48,8 @@ const AdminPayments = () => {
   };
 
   useEffect(() => {
-    Promise.all([paymentService.getAllPayments(), payoutService.getAdminLedger(), payoutService.getPendingPayouts(), payoutService.getAllPayouts(), payoutService.getMonthlyReport()])
-      .then(([p, l, pend, ap, mr]) => {
+    Promise.all([paymentService.getAllPayments(), payoutService.getAdminLedger(), payoutService.getPendingPayouts(), payoutService.getAllPayouts(), payoutService.getMonthlyReport(), payoutService.getAllPayoutRequests()])
+      .then(([p, l, pend, ap, mr, pr]) => {
         const ld = l.ledger || []; const s = l.stats || {};
         const active = ld.filter(i => i.paymentStatus !== 'refunded');
         
@@ -58,13 +61,13 @@ const AdminPayments = () => {
         const frontendPendingPayout = active.filter(i => i.paymentStatus === 'pending').reduce((a, i) => a + (Number(i.hotelEarnings) || 0), 0);
         
         setLedgerStats({ 
-          totalOriginal: (s.totalOriginal !== undefined && s.totalOriginal > 0) ? s.totalOriginal : frontendTotalOriginal, 
-          totalDiscount: (s.totalDiscount !== undefined && s.totalDiscount > 0) ? s.totalDiscount : frontendTotalDiscount, 
-          totalCommission: (s.totalCommission !== undefined && s.totalCommission > 0) ? s.totalCommission : frontendTotalCommission, 
-          totalPlatformRev: (s.totalPlatformRev !== undefined) ? s.totalPlatformRev : frontendTotalPlatformRev, 
-          pendingPayout: (s.pendingPayout !== undefined && s.pendingPayout > 0) ? s.pendingPayout : frontendPendingPayout 
+          totalOriginal: s.totalOriginal !== undefined ? s.totalOriginal : frontendTotalOriginal, 
+          totalDiscount: s.totalDiscount !== undefined ? s.totalDiscount : frontendTotalDiscount, 
+          totalCommission: s.totalCommission !== undefined ? s.totalCommission : frontendTotalCommission, 
+          totalPlatformRev: s.totalPlatformRev !== undefined ? s.totalPlatformRev : frontendTotalPlatformRev, 
+          pendingPayout: s.pendingPayout !== undefined ? s.pendingPayout : frontendPendingPayout 
         });
-        setPayments(p.payments || []); setLedger(ld); setPending(pend.pending || []); setAllPayouts(ap.payouts || []); setMonthlyReport(mr.report || []);
+        setPayments(p.payments || []); setLedger(ld); setPending(pend.pending || []); setAllPayouts(ap.payouts || []); setMonthlyReport(mr.report || []); setPayoutRequests(pr.requests || []);
       }).catch(() => {}).finally(() => setLoading(false));
   }, []);
 
@@ -76,6 +79,36 @@ const AdminPayments = () => {
       setPending(pend.pending || []); setAllPayouts(ap.payouts || []); setLedger(l.ledger || []);
     } catch (e) { alert(e?.response?.data?.message || 'Failed'); }
     setProcessing(null);
+  };
+
+  const handleResolveRequest = async (requestId) => {
+    if (!resolveForm.status) return alert('Please select approve or reject');
+    setResolvingId(requestId);
+    try {
+      await payoutService.resolvePayoutRequest(requestId, resolveForm);
+      const [pr, pend, ap, l] = await Promise.all([
+        payoutService.getAllPayoutRequests(),
+        payoutService.getPendingPayouts(),
+        payoutService.getAllPayouts(),
+        payoutService.getAdminLedger()
+      ]);
+      setPayoutRequests(pr.requests || []);
+      setPending(pend.pending || []);
+      setAllPayouts(ap.payouts || []);
+      const ld = l.ledger || []; const s = l.stats || {};
+      setLedger(ld);
+      const active = ld.filter(i => i.paymentStatus !== 'refunded');
+      setLedgerStats({
+        totalOriginal:   s.totalOriginal   !== undefined ? s.totalOriginal   : active.reduce((a, i) => a + (Number(i.originalPrice) || 0), 0),
+        totalDiscount:   s.totalDiscount   !== undefined ? s.totalDiscount   : active.reduce((a, i) => a + (Number(i.discountAmount) || 0), 0),
+        totalCommission: s.totalCommission !== undefined ? s.totalCommission : active.reduce((a, i) => a + (Number(i.commissionAmount) || 0), 0),
+        totalPlatformRev:s.totalPlatformRev!== undefined ? s.totalPlatformRev: active.reduce((a, i) => a + (Number(i.platformRevenue) || 0), 0),
+        pendingPayout:   s.pendingPayout   !== undefined ? s.pendingPayout   : active.filter(i => i.paymentStatus === 'pending').reduce((a, i) => a + (Number(i.hotelEarnings) || 0), 0),
+      });
+      setResolveForm({ status: '', adminNote: '' });
+      alert(`Request ${resolveForm.status} successfully`);
+    } catch (e) { alert(e?.response?.data?.message || 'Failed'); }
+    setResolvingId(null);
   };
 
   const ledgerMap = ledger.reduce((acc, l) => { if (l.bookingId?._id) acc[l.bookingId._id] = l; return acc; }, {});
@@ -97,7 +130,7 @@ const AdminPayments = () => {
     { label: 'Pending Payout',            value: ledgerStats.pendingPayout,   border: 'border-l-emerald-500',ic: 'text-emerald-600' },
   ];
 
-  const tabs = [['transactions','Transactions'],['ledger','Ledger'],['payouts',`Pending (${pending.length})`],['history','Payout History'],['report','Monthly Report']];
+  const tabs = [['transactions','Transactions'],['ledger','Ledger'],['payouts',`Pending (${pending.length})`],['requests',`Payout Requests (${payoutRequests.filter(r => r.status === 'pending').length})`],['history','Payout History'],['report','Monthly Report']];
 
   return (
     <div className="space-y-5 animate-fade-in">
@@ -134,9 +167,27 @@ const AdminPayments = () => {
                 </div>
                 {filtered.length === 0 ? <p className="p-5 text-slate-400 text-sm">No transactions found.</p> : (
                   <table className="table-auto w-full">
-                    <thead><tr><th>Payment ID</th><th>User</th><th>Hotel</th><th>Original</th><th>Discount</th><th>Paid</th><th>Commission</th><th>Method</th><th>Status</th><th>Date</th></tr></thead>
+                    <thead><tr><th>Payment ID</th><th>User</th><th>Hotel</th><th>Original</th><th>Discount</th><th>Paid</th><th>Commission</th><th>Method</th><th>Card/Bank Details</th><th>Status</th><th>Date</th></tr></thead>
                     <tbody>
-                      {filtered.map(p => { const l = ledgerMap[p.bookingId?._id]; return (
+                      {filtered.map(p => { 
+                        const l = ledgerMap[p.bookingId?._id]; 
+                        // Get payment method details for display
+                        const getMethodDetails = () => {
+                          if (p.method === 'card' && p.cardNetwork) {
+                            return `${p.cardNetwork} ****${p.cardLast4 || ''}`;
+                          }
+                          if (p.method === 'upi' && p.upiId) {
+                            return p.upiId;
+                          }
+                          if (p.method === 'netbanking' && p.bankName) {
+                            return p.bankName;
+                          }
+                          if (p.method === 'wallet' && p.walletName) {
+                            return p.walletName;
+                          }
+                          return p.method || 'Unknown';
+                        };
+                        return (
                         <tr key={p._id}>
                           <td className="font-mono text-xs">{(p.paymentId||'—').slice(0,14)}</td>
                           <td>{p.userId?.name||'—'}</td><td>{p.hotelId?.name||'—'}</td>
@@ -144,9 +195,10 @@ const AdminPayments = () => {
                           <td className="text-red-500">{p.bookingId?.discountApplied > 0 ? `-₹${p.bookingId.discountApplied.toLocaleString('en-IN')}` : '—'}</td>
                           <td className="font-semibold">₹{p.amount?.toLocaleString('en-IN')}</td>
                           <td>{l ? `₹${l.commissionAmount?.toLocaleString('en-IN')}` : '—'}</td>
-                          <td className="capitalize">{p.method}</td>
+                          <td className="capitalize">{p.method || 'Unknown'}</td>
+                          <td className="text-xs text-slate-500">{getMethodDetails()}</td>
                           <td><span className={`badge ${statusBadge(p.status)}`}>
-                            {p.status === 'partial_refund' ? `Partial Refund (₹${p.refundAmount?.toLocaleString('en-IN')})` : p.status === 'refunded' ? `Refunded${p.refundAmount > 0 ? ` (₹${p.refundAmount?.toLocaleString('en-IN')})` : ''}` : p.status}
+                            {p.status === 'partial_refund' ? `Partial Refund (₹${p.refundAmount?.toLocaleString('en-IN')})` : p.status === 'refunded' ? `Refunded${p.refundAmount > 0 ? ` (₹${p.refundAmount?.toLocaleString('en-IN')})` : ''}` : p.status === 'failed' ? 'Pending' : p.status === 'created' ? 'Pending' : p.status}
                           </span></td>
                           <td>{new Date(p.createdAt).toLocaleDateString('en-IN')}</td>
                         </tr>
@@ -222,6 +274,58 @@ const AdminPayments = () => {
               )
             )}
 
+            {tab === 'requests' && (
+              payoutRequests.length === 0 ? <p className="p-5 text-slate-400 text-sm">No payout requests.</p> : (
+                <div className="p-5 space-y-4">
+                  {payoutRequests.map(r => (
+                    <div key={r._id} className="p-4 bg-slate-50 rounded-xl border border-slate-200">
+                      <div className="flex items-start justify-between mb-3">
+                        <div>
+                          <p className="font-semibold text-slate-800">{r.partnerId?.name || '—'}</p>
+                          <p className="text-xs text-slate-400">{r.partnerId?.email || '—'}</p>
+                        </div>
+                        <span className={`badge capitalize ${r.status === 'approved' ? 'badge-green' : r.status === 'rejected' ? 'badge-red' : 'badge-yellow'}`}>{r.status}</span>
+                      </div>
+                      <div className="grid grid-cols-2 gap-4 mb-3">
+                        <div>
+                          <p className="text-xs text-slate-500">Amount</p>
+                          <p className="text-lg font-bold text-emerald-600">₹{Number(r.amount).toLocaleString('en-IN')}</p>
+                        </div>
+                        <div>
+                          <p className="text-xs text-slate-500">Submitted</p>
+                          <p className="text-sm font-medium text-slate-700">{new Date(r.createdAt).toLocaleDateString('en-IN')}</p>
+                        </div>
+                      </div>
+                      <div className="mb-3">
+                        <p className="text-xs text-slate-500">Reason</p>
+                        <p className="text-sm text-slate-700">{r.reason}</p>
+                      </div>
+                      {r.status === 'pending' ? (
+                        <div className="border-t border-slate-200 pt-3 mt-3">
+                          <div className="flex items-center gap-3 mb-3">
+                            <select className="input py-1.5 text-sm" value={resolveForm.status} onChange={e => setResolveForm(f => ({...f, status: e.target.value}))}>
+                              <option value="">Select Action</option>
+                              <option value="approved">Approve</option>
+                              <option value="rejected">Reject</option>
+                            </select>
+                            <input className="input py-1.5 text-sm flex-1" placeholder="Admin note (optional)" value={resolveForm.adminNote} onChange={e => setResolveForm(f => ({...f, adminNote: e.target.value}))} />
+                          </div>
+                          <button className="btn btn-primary btn-sm" disabled={resolvingId === r._id} onClick={() => handleResolveRequest(r._id)}>
+                            {resolvingId === r._id ? 'Processing...' : 'Submit Decision'}
+                          </button>
+                        </div>
+                      ) : r.adminNote ? (
+                        <div className="border-t border-slate-200 pt-3 mt-3">
+                          <p className="text-xs text-slate-500">Admin Note</p>
+                          <p className="text-sm text-slate-700">{r.adminNote}</p>
+                        </div>
+                      ) : null}
+                    </div>
+                  ))}
+                </div>
+              )
+            )}
+
             {tab === 'history' && (
               allPayouts.length === 0 ? <p className="p-5 text-slate-400 text-sm">No payout history.</p> : (
                 <table className="table-auto w-full">
@@ -244,22 +348,22 @@ const AdminPayments = () => {
             {tab === 'report' && (
               monthlyReport.length === 0 ? <p className="p-5 text-slate-400 text-sm">No report data.</p> : (
                 <table className="table-auto w-full">
-                  <thead><tr><th>Month</th><th>Bookings</th><th>Gross</th><th>Discount</th><th>Net</th><th>Commission</th><th>Hotel Share</th><th>Platform Profit</th></tr></thead>
-                  <tbody>
-                    {monthlyReport.map(r => (
-                      <tr key={`${r._id.year}-${r._id.month}`}>
-                        <td className="font-medium">{MONTHS[r._id.month]} {r._id.year}</td>
-                        <td>{r.bookingCount||0}</td>
-                        <td>₹{(r.totalOriginal||r.totalRevenue||0).toLocaleString('en-IN')}</td>
-                        <td className="text-red-600">₹{(r.totalDiscount||0).toLocaleString('en-IN')}</td>
-                        <td className="font-semibold">₹{(r.totalFinalPaid||r.totalRevenue||0).toLocaleString('en-IN')}</td>
-                        <td>₹{r.totalCommission?.toLocaleString('en-IN')}</td>
-                        <td>₹{r.totalHotelEarnings?.toLocaleString('en-IN')}</td>
-                        <td className={r.totalPlatformRev < 0 ? 'text-red-600 font-semibold' : 'text-emerald-600 font-semibold'}>{r.totalPlatformRev < 0 ? '−' : ''}₹{Math.abs(r.totalPlatformRev||0).toLocaleString('en-IN')}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
+                    <thead><tr><th>Month</th><th>Bookings</th><th>Gross</th><th>Discount</th><th>Net</th><th>Commission</th><th>Hotel Share</th><th>Platform Profit</th></tr></thead>
+                    <tbody>
+                      {monthlyReport.map(r => (
+                        <tr key={`${r._id.year}-${r._id.month}`}>
+                          <td className="font-medium">{MONTHS[r._id.month]} {r._id.year}</td>
+                          <td>{r.bookingCount||0}</td>
+                          <td>₹{(r.totalOriginal||r.totalRevenue||0).toLocaleString('en-IN')}</td>
+                          <td className="text-red-600">₹{(r.totalDiscount||0).toLocaleString('en-IN')}</td>
+                          <td className="font-semibold">₹{(r.totalFinalPaid||r.totalRevenue||0).toLocaleString('en-IN')}</td>
+                          <td className="text-amber-600">₹{r.totalCommission?.toLocaleString('en-IN')}</td>
+                          <td className="text-emerald-600">₹{r.totalHotelEarnings?.toLocaleString('en-IN')}</td>
+                          <td className={r.totalPlatformRev < 0 ? 'text-red-600 font-semibold' : 'text-emerald-600 font-semibold'}>{r.totalPlatformRev < 0 ? '−' : ''}₹{Math.abs(r.totalPlatformRev||0).toLocaleString('en-IN')}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
               )
             )}
           </div>

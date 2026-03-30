@@ -149,12 +149,13 @@ exports.createBooking = async (req, res) => {
       }
     }
 
-    // Send automatic confirmation emails
+    // Send automatic confirmation emails (async - don't wait)
     try {
       const populated = await Booking.findById(booking._id).populate('hotelId').populate('roomId').populate('userId', 'name email phone');
       const user = await User.findById(populated.userId._id);
       const roomDoc = await Room.findById(populated.roomId._id);
-      await sendBookingConfirmation(populated, hotel, user, roomDoc);
+      // Fire and forget - don't await
+      sendBookingConfirmation(populated, hotel, user, roomDoc).catch(() => {});
     } catch (emailError) {
       // non-fatal
     }
@@ -291,20 +292,18 @@ exports.cancelBooking = async (req, res) => {
     let refundType = 'none';
 
     if (isPartner || isAdmin) {
-      // Admin/partner cancellation → full refund only if user actually paid
       if (booking.paymentStatus === 'paid') {
-        refundAmount = booking.totalPrice;
+        refundAmount = booking.totalPrice;  // full refund = what user paid (post-discount)
         refundType = 'full';
       } else {
         refundType = 'none';
       }
     } else if (booking.paymentStatus === 'paid') {
-      // User cancellation → apply refund policy based on time
       if (hoursUntilCheckIn > 48) {
-        refundAmount = booking.totalPrice;
+        refundAmount = booking.totalPrice;  // 100% of what user paid
         refundType = 'full';
       } else if (hoursUntilCheckIn >= 24) {
-        refundAmount = Math.round(booking.totalPrice * 0.5);
+        refundAmount = Math.round(booking.totalPrice * 0.5);  // 50% of what user paid
         refundType = 'partial';
       } else {
         refundType = 'none';
@@ -352,16 +351,16 @@ exports.cancelBooking = async (req, res) => {
       { commissionAmount, hotelEarnings, platformRevenue, paymentStatus: ledgerStatus }
     );
 
-    // Send cancellation email
-    try {
-      const populatedBooking = await Booking.findById(booking._id).populate('hotelId').populate('roomId').populate('userId', 'name email phone');
-      const hotel = await Hotel.findById(populatedBooking.hotelId._id);
-      const user = await User.findById(populatedBooking.userId._id);
-      const room = await Room.findById(populatedBooking.roomId._id);
-      await sendCancellationEmail(populatedBooking, hotel, user, room, req.body.reason, isAdmin ? 'admin' : isPartner ? 'partner' : 'user');
-    } catch (error) {
-      // non-fatal
-    }
+    // Send cancellation email (fire and forget)
+    Booking.findById(booking._id).populate('hotelId').populate('roomId').populate('userId', 'name email phone')
+      .then(async (populatedBooking) => {
+        const [hotel, user, room] = await Promise.all([
+          Hotel.findById(populatedBooking.hotelId._id),
+          User.findById(populatedBooking.userId._id),
+          Room.findById(populatedBooking.roomId._id)
+        ]);
+        return sendCancellationEmail(populatedBooking, hotel, user, room, req.body.reason, isAdmin ? 'admin' : isPartner ? 'partner' : 'user');
+      }).catch(() => {});
 
     res.json({
       success: true,

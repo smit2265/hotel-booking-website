@@ -43,7 +43,9 @@ const AdminReviews = () => {
                     <span className="text-amber-500 text-xs">{stars(r.rating)}</span>
                     <span className="badge badge-gray text-xs">{r.rating}/5</span>
                   </div>
-                  <p className="text-slate-500 text-xs mb-1">Hotel: <span className="font-medium text-slate-700">{r.hotelId?.name || '—'}</span></p>
+                  <p className="text-slate-700 text-xs font-semibold mb-1 flex items-center gap-1">
+                    🏨 {r.hotelId?.name || '—'}
+                  </p>
                   <p className="text-slate-600 text-sm">{r.comment}</p>
                   <p className="text-xs text-slate-400 mt-1">{new Date(r.createdAt).toLocaleDateString('en-IN')}</p>
                 </div>

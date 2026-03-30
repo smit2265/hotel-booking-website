@@ -137,7 +137,7 @@ const AdminHotels = () => {
                         <button className="btn btn-sm btn-secondary gap-1" onClick={() => setDetailsModal(h)}><FiEye size={12} /> View</button>
                         {!h.isApproved && <button className="btn btn-sm border border-emerald-200 text-emerald-700 hover:bg-emerald-50 gap-1" onClick={() => handleApprove(h._id)}><FiCheck size={12} /> Approve</button>}
                         <button className="btn btn-sm btn-secondary gap-1" onClick={() => navigate(`/admin/edit-hotel/${h._id}`)}><FiEdit2 size={12} /> Edit</button>
-                        <button className="btn btn-sm border border-amber-200 text-amber-600 hover:bg-amber-50 gap-1" onClick={() => setWarningModal(h)}><FiAlertTriangle size={12} /> Warn</button>
+                        {h.isApproved && <button className="btn btn-sm border border-amber-200 text-amber-600 hover:bg-amber-50 gap-1" onClick={() => setWarningModal(h)}><FiAlertTriangle size={12} /> Warn</button>}
                         <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => handleDelete(h._id)}><FiTrash2 size={12} /> Delete</button>
                       </div>
                     </td>

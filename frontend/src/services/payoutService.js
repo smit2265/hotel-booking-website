@@ -12,4 +12,9 @@ export const payoutService = {
   // Partner
   getPartnerEarnings:  () => axios.get(`${API}/partner/earnings`).then(r => r.data),
   getPayoutHistory:    () => axios.get(`${API}/partner/payout-history`).then(r => r.data),
+  createPayoutRequest: (data) => axios.post(`${API}/partner/request`, data).then(r => r.data),
+  getMyPayoutRequests: () => axios.get(`${API}/partner/requests`).then(r => r.data),
+  // Admin
+  getAllPayoutRequests: () => axios.get(`${API}/admin/requests`).then(r => r.data),
+  resolvePayoutRequest:(id, data) => axios.put(`${API}/admin/requests/${id}`, data).then(r => r.data),
 };

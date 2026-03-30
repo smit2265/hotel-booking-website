@@ -1,8 +1,10 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { FiBell, FiBook, FiMessageSquare, FiX, FiCheckCircle, FiXCircle, FiCalendar } from 'react-icons/fi';
+import { FiBell, FiBook, FiMessageSquare, FiX, FiCheckCircle, FiXCircle, FiCalendar, FiUserPlus, FiCheck, FiDollarSign } from 'react-icons/fi';
 import { bookingService } from '../services/bookingService';
 import { feedbackService } from '../services/feedbackService';
+import { notificationService } from '../services/notificationService';
+import adminService from '../services/adminService';
 
 const timeAgo = (date) => {
   const diff = Math.floor((Date.now() - new Date(date)) / 1000);
@@ -30,8 +32,25 @@ const buildUpcomingNotifs = (bookings, role) =>
     };
   });
 
-const buildAdminNotifications = (bookings, unreadFeedback) => {
+const buildAdminNotifications = (bookings, unreadFeedback, pendingPartners) => {
   const notifs = [];
+  
+  // Add partner approval notifications first (highest priority)
+  if (pendingPartners && pendingPartners.length > 0) {
+    pendingPartners.slice(0, 3).forEach(p => {
+      notifs.push({
+        id: 'partner_' + p._id,
+        icon: FiUserPlus,
+        color: 'text-amber-600 bg-amber-50',
+        title: 'New Partner Registration',
+        desc: `${p.name} (${p.email}) - awaiting approval`,
+        time: p.createdAt,
+        link: '/admin/partners',
+        unread: true,
+      });
+    });
+  }
+  
   bookings.slice(0, 5).forEach(b => {
     if (b.bookingStatus === 'confirmed') {
       notifs.push({
@@ -139,17 +158,43 @@ const NotificationBell = ({ role }) => {
   const load = useCallback(async () => {
     try {
       if (role === 'admin') {
-        const [bookingsRes, feedbackRes] = await Promise.all([
+        const [bookingsRes, feedbackRes, partnersRes, notifsRes] = await Promise.all([
           bookingService.getAllBookings(),
           feedbackService.getUnreadCount(),
+          adminService.getPartners(),
+          notificationService.getNotifications(),
         ]);
-        setNotifications(buildAdminNotifications(bookingsRes.bookings || [], feedbackRes.unreadCount || 0));
+        const pendingPartners = (partnersRes.partners || []).filter(p => p.approvalStatus === 'pending');
+        const dbNotifications = (notifsRes.notifications || []).map(n => ({
+          id: n._id,
+          icon: n.type === 'hotel_approved' ? FiCheckCircle : n.type === 'hotel_rejected' ? FiXCircle : n.type === 'payout_request' ? FiDollarSign : FiBell,
+          color: n.type === 'hotel_approved' ? 'text-emerald-600 bg-emerald-50' : n.type === 'hotel_rejected' ? 'text-red-500 bg-red-50' : n.type === 'payout_request' ? 'text-amber-600 bg-amber-50' : 'text-blue-600 bg-blue-50',
+          title: n.title,
+          desc: n.message,
+          time: n.createdAt,
+          link: n.type === 'payout_request' ? '/admin/payments' : '/admin/partners',
+          unread: !n.isRead,
+        }));
+        setNotifications([...dbNotifications, ...buildAdminNotifications(bookingsRes.bookings || [], feedbackRes.unreadCount || 0, pendingPartners)]);
       } else if (role === 'partner') {
-        const [bookingsRes, upcomingRes] = await Promise.all([
+        const [bookingsRes, upcomingRes, notifsRes] = await Promise.all([
           bookingService.getPartnerBookings(),
           bookingService.getUpcomingBookings(),
+          notificationService.getNotifications(),
         ]);
-        setNotifications(buildPartnerNotifications(bookingsRes.bookings || [], upcomingRes.bookings || []));
+        // Combine DB notifications with booking notifications
+        const dbNotifications = (notifsRes.notifications || []).map(n => ({
+          id: n._id,
+          icon: n.type === 'hotel_approved' ? FiCheckCircle : n.type === 'hotel_rejected' ? FiXCircle : FiBell,
+          color: n.type === 'hotel_approved' ? 'text-emerald-600 bg-emerald-50' : n.type === 'hotel_rejected' ? 'text-red-500 bg-red-50' : 'text-blue-600 bg-blue-50',
+          title: n.title,
+          desc: n.message,
+          time: n.createdAt,
+          link: '/partner/hotels',
+          unread: !n.isRead,
+        }));
+        const bookingNotifs = buildPartnerNotifications(bookingsRes.bookings || [], upcomingRes.bookings || []);
+        setNotifications([...dbNotifications, ...bookingNotifs]);
       } else {
         const [bookingsRes, upcomingRes] = await Promise.all([
           bookingService.getMyBookings(),
@@ -256,13 +301,6 @@ const NotificationBell = ({ role }) => {
                 })}
               </div>
             )}
-          </div>
-
-          <div className="border-t border-slate-100 px-4 py-2.5">
-            <Link to={roleLink} onClick={() => setOpen(false)}
-              className="text-xs text-primary-600 hover:text-primary-700 font-semibold">
-              View all →
-            </Link>
           </div>
         </div>
       )}

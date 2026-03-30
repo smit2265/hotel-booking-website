@@ -34,8 +34,48 @@ const paymentSchema = new mongoose.Schema({
   },
   method: {
     type: String,
-    enum: ['card', 'upi', 'netbanking', 'unknown'],
+    enum: ['card', 'upi', 'netbanking', 'wallet', 'unknown'],
     default: 'unknown'
+  },
+  // Payment details for realistic billing
+  cardType: {
+    type: String,
+    enum: ['Credit Card', 'Debit Card', 'Prepaid Card', null],
+    default: null
+  },
+  cardNetwork: {
+    type: String,
+    enum: ['Visa', 'Mastercard', 'RuPay', 'American Express', 'Discover', null],
+    default: null
+  },
+  cardLast4: {
+    type: String,
+    default: null
+  },
+  bankName: {
+    type: String,
+    default: null
+  },
+  upiId: {
+    type: String,
+    default: null
+  },
+  walletName: {
+    type: String,
+    default: null
+  },
+  // Transaction details
+  transactionTime: {
+    type: Date,
+    default: null
+  },
+  gateway: {
+    type: String,
+    default: 'Razorpay'
+  },
+  gatewayResponse: {
+    type: mongoose.Schema.Types.Mixed,
+    default: null
   },
   status: {
     type: String,
