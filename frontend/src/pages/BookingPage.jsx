@@ -4,7 +4,7 @@ import couponService from '../services/couponService';
 import { useAuth } from '../context/AuthContext';
 import Navbar from '../components/Navbar';
 import PaymentModal from '../components/PaymentModal';
-import { FiTag, FiCheck, FiX, FiCalendar, FiUser, FiMail, FiPhone, FiMapPin } from 'react-icons/fi';
+import { FiTag, FiCheck, FiX, FiCalendar, FiUser, FiMail, FiPhone, FiMapPin } from 'react-icons/fi/index.js';
 
 const BookingPage = () => {
   const { id } = useParams();
@@ -27,18 +27,30 @@ const BookingPage = () => {
 
   useEffect(() => {
     if (!user) { navigate('/login', { state: { from: `/hotels/${id}` } }); return; }
-    if (location.state) {
+    
+    // Try to get booking data from location state first, then from localStorage
+    const stateData = location.state || JSON.parse(localStorage.getItem('bookingState'));
+    
+    if (stateData) {
       setBookingData(prev => ({
         ...prev,
-        hotel: location.state.hotel,
-        room: location.state.rooms?.find(r => r._id === location.state.bookingData.roomId),
-        checkIn: location.state.bookingData.checkIn,
-        checkOut: location.state.bookingData.checkOut,
-        rooms: location.state.bookingData.rooms,
+        hotel: stateData.hotel,
+        room: stateData.rooms?.find(r => r._id === stateData.bookingData.roomId),
+        checkIn: stateData.bookingData.checkIn,
+        checkOut: stateData.bookingData.checkOut,
+        rooms: stateData.bookingData.rooms,
+        guests: stateData.bookingData.guests || '',
         guestDetails: { name: user?.name || '', email: user?.email || '', phone: user?.phone || '' }
       }));
-    } else { navigate('/hotels'); }
-  }, [location.state, user, navigate]);
+      
+      // If data came from location.state (not localStorage), save it to localStorage
+      if (location.state) {
+        localStorage.setItem('bookingState', JSON.stringify(location.state));
+      }
+    } else { 
+      navigate('/hotels'); 
+    }
+  }, [id, user, navigate, location.state]);
 
   const calculateTotal = () => {
     if (!bookingData.checkIn || !bookingData.checkOut || !bookingData.room) return 0;
@@ -68,11 +80,17 @@ const BookingPage = () => {
     e.preventDefault(); setError('');
     if (!bookingData.checkIn || !bookingData.checkOut) { setError('Please select check-in and check-out dates'); return; }
     if (new Date(bookingData.checkOut) <= new Date(bookingData.checkIn)) { setError('Check-out must be after check-in'); return; }
+    if (!bookingData.room) { setError('Please select a room'); return; }
+    const maxGuests = bookingData.rooms * (bookingData.room.maxGuests || bookingData.room.capacity || 1);
+    if (bookingData.guests < 1 || bookingData.guests > maxGuests) {
+      setError(`Number of guests must be between 1 and ${maxGuests} for the selected rooms.`);
+      return;
+    }
     const payload = {
       hotelId: id, roomId: bookingData.room._id,
       checkIn: bookingData.checkIn, checkOut: bookingData.checkOut,
       numberOfRooms: bookingData.rooms,
-      numberOfGuests: bookingData.rooms * (bookingData.room.maxGuests || 1),
+      numberOfGuests: bookingData.guests,
       totalPrice: calculateFinalTotal(), originalPrice: calculateTotal(),
       guestDetails: { name: bookingData.guestDetails.name.trim(), email: bookingData.guestDetails.email.trim(), phone: bookingData.guestDetails.phone.trim() }
     };
@@ -175,6 +193,8 @@ const BookingPage = () => {
                     ['Check-out', bookingData.checkOut ? new Date(bookingData.checkOut).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' }) : '—'],
                     ['Nights', nights || '—'],
                     ['Rooms', bookingData.rooms],
+                    ['Guests', bookingData.guests],
+                    ['Room Capacity', bookingData.room ? (bookingData.room.maxGuests || bookingData.room.capacity || 1) : '—'],
                     ['Price/Night', `₹${bookingData.room?.price?.toLocaleString('en-IN')}`],
                   ].map(([label, val], i) => (
                     <div key={i} className="flex justify-between text-slate-600">
@@ -224,7 +244,7 @@ const BookingPage = () => {
         onClose={() => setShowPaymentModal(false)}
         booking={bookingPayload}
         totalAmount={calculateFinalTotal()}
-        onPaymentSuccess={() => { setShowPaymentModal(false); setSuccess(true); }}
+        onPaymentSuccess={() => { setShowPaymentModal(false); localStorage.removeItem('bookingState'); setSuccess(true); }}
         onPaymentError={() => { setError('Payment failed. Please try again.'); setShowPaymentModal(false); }}
       />
     </div>

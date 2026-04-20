@@ -1,5 +1,7 @@
 import { Routes, Route, Navigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { useEffect } from 'react';
+import { useNavigate } from 'react-router-dom';
 
 // Layouts
 import UserLayout from '../layouts/UserLayout';
@@ -21,6 +23,7 @@ import TermsPage from '../pages/TermsPage';
 import CancellationPage from '../pages/CancellationPage';
 import NotFoundPage from '../pages/NotFoundPage';
 import ForgotPasswordPage from '../pages/ForgotPasswordPage';
+import BlockedAccountPage from '../pages/BlockedAccountPage';
 
 // User Pages
 import UserDashboard from '../pages/user/UserDashboard';
@@ -101,13 +104,29 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   return children;
 };
 
+// Component to handle blocked user redirects
+const BlockedUserGuard = ({ children }) => {
+  const navigate = useNavigate();
+  const { blockedMessage } = useAuth();
+
+  useEffect(() => {
+    if (blockedMessage) {
+      navigate('/blocked', { replace: true });
+    }
+  }, [blockedMessage, navigate]);
+
+  return children;
+};
+
 const AppRoutes = () => {
   return (
-    <Routes>
+    <BlockedUserGuard>
+      <Routes>
       {/* Public Routes */}
       <Route path="/" element={<HomePage />} />
       <Route path="/login" element={<LoginPage />} />
       <Route path="/signup" element={<SignupPage />} />
+      <Route path="/blocked" element={<BlockedAccountPage />} />
       <Route path="/hotels" element={<HotelsPage />} />
       <Route path="/deals" element={<DealsPage />} />
       <Route path="/about" element={<AboutPage />} />
@@ -193,7 +212,8 @@ const AppRoutes = () => {
 
       {/* Catch all */}
       <Route path="*" element={<NotFoundPage />} />
-    </Routes>
+      </Routes>
+    </BlockedUserGuard>
   );
 };
 

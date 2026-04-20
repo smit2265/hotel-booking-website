@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight, FiShield, FiStar, FiZap } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiMail, FiLock, FiEye, FiEyeOff, FiArrowRight, FiShield, FiStar, FiZap } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 import { useAuth } from '../context/AuthContext';
 import defaultAdminDetails from '../data/adminDetails';
 
@@ -18,7 +18,8 @@ const LoginPage = () => {
 
   const handleSubmit = async (e) => {
     e.preventDefault();
-    setError(''); setLoading(true);
+    setError('');
+    setLoading(true);
     try {
       const user = await login(formData.email, formData.password);
       const redirectTo = location.state?.from;
@@ -108,7 +109,7 @@ const LoginPage = () => {
               <p className="text-slate-500 text-sm">Sign in to your HotelHub account</p>
             </div>
 
-            {error && (
+            {error && !error.includes('blocked') && (
               <div className="mb-5 p-4 bg-red-50 border border-red-200 text-red-700 rounded-xl text-sm flex items-center gap-2 animate-slide-down">
                 <span className="w-5 h-5 bg-red-100 rounded-full flex items-center justify-center flex-shrink-0 text-xs font-bold">!</span>
                 {error}

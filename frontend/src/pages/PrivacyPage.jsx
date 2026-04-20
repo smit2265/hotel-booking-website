@@ -1,6 +1,6 @@
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { FiShield, FiMail, FiMapPin } from 'react-icons/fi';
+import { FiShield, FiMail, FiMapPin } from 'react-icons/fi/index.js';
 import defaultAdminDetails from '../data/adminDetails';
 
 const PrivacyPage = () => {

@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import Navbar from '../components/Navbar';
-import { FiMail, FiPhone, FiMapPin, FiMessageSquare, FiSend, FiCheckCircle, FiAlertCircle } from 'react-icons/fi';
+import { FiMail, FiPhone, FiMapPin, FiMessageSquare, FiSend, FiCheckCircle, FiAlertCircle } from 'react-icons/fi/index.js';
 import { feedbackService } from '../services/feedbackService';
 import defaultAdminDetails from '../data/adminDetails';
 

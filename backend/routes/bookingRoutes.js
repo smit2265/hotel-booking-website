@@ -25,6 +25,7 @@ router.get('/partner/bookings', protect, authorize('partner', 'admin'), getPartn
 router.get('/partner/report/bookings', protect, authorize('partner'), generatePartnerBookingsReport);
 router.get('/partner/report/revenue', protect, authorize('partner'), generatePartnerRevenueReport);
 router.get('/user/:userId', protect, authorize('admin', 'partner'), getUserBookings);
+router.get('/:bookingId/bill', protect, generateBookingBill);
 
 // Dynamic /:id routes come last
 router.get('/:id', protect, getBooking);
@@ -32,7 +33,6 @@ router.put('/:id/cancel', protect, cancelBooking);
 router.put('/:id/status', protect, authorize('partner', 'admin'), updateBookingStatus);
 router.post('/:bookingId/notify/booking', protect, authorize('admin'), sendBookingNotification);
 router.post('/:bookingId/notify/cancellation', protect, authorize('admin'), sendCancellationNotification);
-router.get('/:bookingId/bill', protect, generateBookingBill);
 
 module.exports = router;
 

@@ -263,6 +263,18 @@ exports.login = async (req, res) => {
 exports.getMe = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
+    
+    // Check if user is blocked
+    if (user.isBlocked) {
+      const blockMessage = user.role === 'partner' 
+        ? 'Your partner account has been blocked. Please contact admin for assistance.' 
+        : 'Your account has been blocked. Please contact admin for assistance.';
+      return res.status(401).json({
+        success: false,
+        message: blockMessage
+      });
+    }
+    
     res.json({
       success: true,
       user
@@ -278,6 +290,17 @@ exports.getMe = async (req, res) => {
 exports.getProfile = async (req, res) => {
   try {
     const user = await User.findById(req.user._id);
+    
+    // Check if user is blocked
+    if (user.isBlocked) {
+      const blockMessage = user.role === 'partner' 
+        ? 'Your partner account has been blocked. Please contact admin for assistance.' 
+        : 'Your account has been blocked. Please contact admin for assistance.';
+      return res.status(401).json({
+        success: false,
+        message: blockMessage
+      });
+    }
     
     res.json({
       success: true,

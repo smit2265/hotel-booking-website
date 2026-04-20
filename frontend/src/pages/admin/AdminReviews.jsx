@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import adminService from '../../services/adminService';
-import { FiStar, FiTrash2 } from 'react-icons/fi';
+import { FiStar, FiTrash2 } from 'react-icons/fi/index.js';
 
 const AdminReviews = () => {
   const [reviews, setReviews] = useState([]);

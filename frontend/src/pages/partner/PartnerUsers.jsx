@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { authService } from '../../services/authService';
-import { FiUserPlus, FiCheck, FiAlertCircle } from 'react-icons/fi';
+import { FiUserPlus, FiCheck, FiAlertCircle } from 'react-icons/fi/index.js';
 
 const PartnerUsers = () => {
   const [tab, setTab] = useState('addUser');

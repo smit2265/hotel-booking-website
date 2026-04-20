@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import adminService from '../../services/adminService';
-import { FiUserX, FiUserCheck, FiTrash2, FiGrid, FiMail, FiPhone, FiSearch, FiX, FiHome, FiAlertTriangle, FiCheck } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiUserX, FiUserCheck, FiTrash2, FiGrid, FiMail, FiPhone, FiSearch, FiX, FiHome, FiAlertTriangle, FiCheck } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 
 const GRADIENTS = [
   'linear-gradient(135deg,#3b82f6,#1d4ed8)',

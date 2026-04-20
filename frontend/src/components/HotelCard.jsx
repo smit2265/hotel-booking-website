@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom';
 import { useState, useEffect } from 'react';
 import { useAuth } from '../context/AuthContext';
 import favoritesService from '../services/favoritesService';
-import { FiMapPin, FiStar, FiHeart, FiArrowRight } from 'react-icons/fi';
+import { FiMapPin, FiStar, FiHeart, FiArrowRight } from 'react-icons/fi/index.js';
 
 import { hotelImg, resolveImg as resolveImgUtil } from '../data/hotelImages';
 

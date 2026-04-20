@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { FiSearch, FiMapPin, FiCalendar, FiUsers, FiArrowRight, FiShield, FiStar, FiWifi, FiCoffee, FiMail, FiPhone } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiSearch, FiMapPin, FiCalendar, FiUsers, FiArrowRight, FiShield, FiStar, FiWifi, FiCoffee, FiMail, FiPhone } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 import { hotelService } from '../services/hotelService';
 import { getActiveCoupons } from '../services/couponService';
 import HotelCard from '../components/HotelCard';
@@ -84,26 +84,38 @@ const HomePage = () => {
           <form onSubmit={handleSearch}
             className="bg-white rounded-2xl shadow-modal p-3 flex flex-col md:flex-row gap-2 max-w-4xl animate-slide-up">
             <div className="relative flex-1">
-              <FiMapPin className="absolute top-3.5 left-4 text-slate-400" size={16} />
-              <input type="text" placeholder="City or destination" className="input pl-11 border-0 bg-slate-50 focus:bg-white"
+              <label className="block text-xs font-semibold text-slate-500 mb-1 pl-2">City or Destination</label>
+              <FiMapPin className="absolute top-8 left-4 text-slate-400" size={16} />
+              <input type="text" placeholder="Enter city or destination" className="input pl-11 border-0 bg-slate-50 focus:bg-white mt-1"
                 value={searchData.location} onChange={e => setSearchData({ ...searchData, location: e.target.value })} list="cities" />
               <datalist id="cities">{indianCities.map(c => <option key={c} value={c} />)}</datalist>
             </div>
             <div className="relative flex-1">
-              <FiCalendar className="absolute top-3.5 left-4 text-slate-400" size={16} />
-              <input type="date" className="input pl-11 border-0 bg-slate-50 focus:bg-white"
-                value={searchData.checkIn} onChange={e => setSearchData({ ...searchData, checkIn: e.target.value })}
-                min={new Date().toISOString().split('T')[0]} />
+              <label className="block text-xs font-semibold text-slate-500 mb-1 pl-2">Check-in Date</label>
+              <FiCalendar className="absolute top-8 left-4 text-slate-400" size={16} />
+              <input
+                type="date"
+                className="input pl-11 border-0 bg-slate-50 focus:bg-white mt-1"
+                value={searchData.checkIn}
+                onChange={e => setSearchData({ ...searchData, checkIn: e.target.value })}
+                min={new Date().toISOString().split('T')[0]}
+              />
             </div>
             <div className="relative flex-1">
-              <FiCalendar className="absolute top-3.5 left-4 text-slate-400" size={16} />
-              <input type="date" className="input pl-11 border-0 bg-slate-50 focus:bg-white"
-                value={searchData.checkOut} onChange={e => setSearchData({ ...searchData, checkOut: e.target.value })}
-                min={searchData.checkIn || new Date().toISOString().split('T')[0]} />
+              <label className="block text-xs font-semibold text-slate-500 mb-1 pl-2">Check-out Date</label>
+              <FiCalendar className="absolute top-8 left-4 text-slate-400" size={16} />
+              <input
+                type="date"
+                className="input pl-11 border-0 bg-slate-50 focus:bg-white mt-1"
+                value={searchData.checkOut}
+                onChange={e => setSearchData({ ...searchData, checkOut: e.target.value })}
+                min={searchData.checkIn || new Date().toISOString().split('T')[0]}
+              />
             </div>
             <div className="relative w-full md:w-32">
-              <FiUsers className="absolute top-3.5 left-4 text-slate-400" size={16} />
-              <select className="input pl-11 border-0 bg-slate-50 focus:bg-white"
+              <label className="block text-xs font-semibold text-slate-500 mb-1 pl-2">Guests</label>
+              <FiUsers className="absolute top-8 left-4 text-slate-400" size={16} />
+              <select className="input pl-11 border-0 bg-slate-50 focus:bg-white mt-1"
                 value={searchData.guests} onChange={e => setSearchData({ ...searchData, guests: e.target.value })}>
                 {[1,2,3,4,5,6].map(n => <option key={n} value={n}>{n} Guest{n > 1 ? 's' : ''}</option>)}
               </select>

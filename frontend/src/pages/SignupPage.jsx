@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { FiMail, FiLock, FiUser, FiPhone, FiEye, FiEyeOff, FiArrowRight, FiCheck } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiMail, FiLock, FiUser, FiPhone, FiEye, FiEyeOff, FiArrowRight, FiCheck } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 import { useAuth } from '../context/AuthContext';
 import defaultAdminDetails from '../data/adminDetails';
 import PasswordRules, { validatePassword } from '../components/PasswordRules';

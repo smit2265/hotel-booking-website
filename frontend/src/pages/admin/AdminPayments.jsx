@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { paymentService } from '../../services/paymentService';
 import { payoutService } from '../../services/payoutService';
-import { FiDownload } from 'react-icons/fi';
+import { FiDownload } from 'react-icons/fi/index.js';
 
 const MONTHS = ['','Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
 const statusBadge = (s) => s === 'paid' ? 'badge-green' : s === 'refunded' ? 'badge-yellow' : s === 'partial_refund' ? 'badge-yellow' : s === 'paid_out' ? 'badge-blue' : 'badge-gray';

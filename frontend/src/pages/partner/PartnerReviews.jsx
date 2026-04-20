@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { hotelService } from '../../services/hotelService';
 import { reviewService } from '../../services/reviewService';
-import { FiStar, FiFilter } from 'react-icons/fi';
+import { FiStar, FiFilter } from 'react-icons/fi/index.js';
 
 const PartnerReviews = () => {
   const [hotels, setHotels] = useState([]);

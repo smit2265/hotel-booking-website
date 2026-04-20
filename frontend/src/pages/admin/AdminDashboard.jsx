@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FiUsers, FiHome, FiBook, FiDollarSign, FiTrendingUp, FiTrendingDown, FiArrowRight, FiActivity, FiPercent } from 'react-icons/fi';
+import { FiUsers, FiHome, FiBook, FiDollarSign, FiTrendingUp, FiTrendingDown, FiArrowRight, FiActivity, FiPercent } from 'react-icons/fi/index.js';
 import adminService from '../../services/adminService';
 
 const AdminDashboard = () => {

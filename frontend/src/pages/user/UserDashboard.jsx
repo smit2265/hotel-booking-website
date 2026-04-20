@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FiBook, FiArrowRight, FiHeart, FiMessageSquare, FiTag, FiDollarSign, FiMapPin } from 'react-icons/fi';
+import { FiBook, FiArrowRight, FiHeart, FiMessageSquare, FiTag, FiDollarSign, FiMapPin } from 'react-icons/fi/index.js';
 import { hotelService } from '../../services/hotelService';
 import { bookingService } from '../../services/bookingService';
 import { useAuth } from '../../context/AuthContext';
@@ -14,13 +14,25 @@ const UserDashboard = () => {
   const [allBookings, setAllBookings] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Fetch bookings data
+  const fetchBookingsData = async () => {
+    try {
+      const [hotelsRes, bookingsRes] = await Promise.all([
+        hotelService.getPopularHotels(), 
+        bookingService.getMyBookings()
+      ]);
+      setHotels(hotelsRes.hotels.slice(0, 3));
+      setAllBookings(bookingsRes.bookings);
+      setBookings(bookingsRes.bookings.slice(0, 5));
+      setLoading(false);
+    } catch (err) {
+      console.error('Error fetching dashboard data:', err);
+    }
+  };
+
+  // Initial load
   useEffect(() => {
-    Promise.all([hotelService.getPopularHotels(), bookingService.getMyBookings()])
-      .then(([hotelsRes, bookingsRes]) => {
-        setHotels(hotelsRes.hotels.slice(0, 3));
-        setAllBookings(bookingsRes.bookings);
-        setBookings(bookingsRes.bookings.slice(0, 5));
-      }).catch(() => {}).finally(() => setLoading(false));
+    fetchBookingsData();
   }, []);
 
   const completedCount = allBookings.filter(b => b.bookingStatus === 'completed').length;

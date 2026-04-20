@@ -54,6 +54,19 @@ const PaymentModal = ({ isOpen, onClose, booking, totalAmount, onPaymentSuccess,
     return () => document.removeEventListener('kb:escape', handler);
   }, [stage, onClose]);
 
+  // Reset form when modal opens
+  useEffect(() => {
+    if (isOpen) {
+      setCard({ number: '', expiry: '', cvv: '', name: '' });
+      setUpi('');
+      setBank('');
+      setNetBankCreds({ userId: '', password: '' });
+      setStage('form');
+      setErrors({});
+      setTab('card');
+    }
+  }, [isOpen]);
+
   const cardType = getCardType(card.number);
 
   const validate = () => {
@@ -232,7 +245,7 @@ const PaymentModal = ({ isOpen, onClose, booking, totalAmount, onPaymentSuccess,
                         <label className="text-xs font-semibold text-gray-600 mb-1 block">CVV <span className="text-red-500">*</span></label>
                         <input className={inputCls('cvv')} value={card.cvv}
                           onChange={e => setCard({ ...card, cvv: e.target.value.replace(/\D/g, '').slice(0, 4) })}
-                          placeholder="•••" type="password" maxLength={4} />
+                          placeholder="•••" type="password" maxLength={4} autoComplete="off" />
                         {errors.cvv && <p className="text-red-500 text-xs mt-1">{errors.cvv}</p>}
                       </div>
                     </div>
@@ -376,15 +389,16 @@ const PaymentModal = ({ isOpen, onClose, booking, totalAmount, onPaymentSuccess,
                 <p className="text-gray-500 text-sm mt-1">Your booking is confirmed</p>
               </div>
               <div className="w-full bg-gray-50 border border-gray-100 rounded-2xl p-4 text-left space-y-2.5">
-                {[
-                  ['Status', <span className="text-green-600 font-bold">✓ Paid</span>],
-                  ['Amount', <span className="font-bold text-gray-800">₹{receipt.amount?.toLocaleString('en-IN')}</span>],
-                  ['Method', <span className="font-medium capitalize text-gray-700">{receipt.method === 'card' ? '💳 Card' : receipt.method === 'upi' ? '📱 UPI' : '🏦 Net Banking'}</span>],
-                ].map(([label, val], i) => (
-                  <div key={i} className="flex justify-between text-sm">
-                    <span className="text-gray-500">{label}</span>{val}
-                  </div>
-                ))}
+                  {[
+                    ['Status', <span className="text-green-600 font-bold">✓ Paid</span>],
+                    ['Amount', <span className="font-bold text-gray-800">₹{receipt.amount?.toLocaleString('en-IN')}</span>],
+                    ['Method', <span className="font-medium capitalize text-gray-700">{receipt.method === 'card' ? '💳 Card' : receipt.method === 'upi' ? '📱 UPI' : '🏦 Net Banking'}</span>],
+                    ['Guests', booking?.numberOfGuests || booking?.guests || 1],
+                  ].map(([label, val], i) => (
+                    <div key={i} className="flex justify-between text-sm">
+                      <span className="text-gray-500">{label}</span>{val}
+                    </div>
+                  ))}
                 <div className="border-t border-gray-200 pt-2.5 space-y-1">
                   <div className="flex justify-between text-xs">
                     <span className="text-gray-500">Payment ID</span>

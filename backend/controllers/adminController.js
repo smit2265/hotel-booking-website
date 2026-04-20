@@ -492,6 +492,12 @@ exports.rejectHotel = async (req, res) => {
       });
     }
 
+    // Send hotel rejection email to owner
+    if (hotel.ownerId?.email) {
+      const { sendHotelRejectionEmail } = require('../utils/email');
+      sendHotelRejectionEmail(hotel.ownerId, hotel.name, reason).catch(() => {});
+    }
+
     // Create notification for partner
     if (hotel.ownerId?._id) {
       const rejectMessage = reason 

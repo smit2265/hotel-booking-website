@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import favoritesService from '../../services/favoritesService';
 import { resolveImg, hotelImg } from '../../data/hotelImages';
-import { FiHeart, FiMapPin, FiStar, FiArrowRight, FiTrash2 } from 'react-icons/fi';
+import { FiHeart, FiMapPin, FiStar, FiArrowRight, FiTrash2 } from 'react-icons/fi/index.js';
 
 const UserFavorites = () => {
   const [favorites, setFavorites] = useState([]);

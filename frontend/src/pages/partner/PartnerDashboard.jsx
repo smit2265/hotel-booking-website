@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
-import { FiHome, FiBook, FiDollarSign, FiPlus, FiArrowRight, FiTrendingUp, FiInfo } from 'react-icons/fi';
+import { FiHome, FiBook, FiDollarSign, FiPlus, FiArrowRight, FiTrendingUp, FiInfo } from 'react-icons/fi/index.js';
 import { hotelService } from '../../services/hotelService';
 import { bookingService } from '../../services/bookingService';
 import { payoutService } from '../../services/payoutService';
@@ -12,17 +12,31 @@ const PartnerDashboard = () => {
   const [recentBookings, setRecentBookings] = useState([]);
   const [loading, setLoading] = useState(true);
 
+  // Fetch partner stats
+  const fetchPartnerStats = async () => {
+    try {
+      const [hotelsRes, bookingsRes, earningsRes] = await Promise.all([
+        hotelService.getPartnerHotels(), 
+        bookingService.getPartnerBookings(), 
+        payoutService.getPartnerEarnings()
+      ]);
+      const hotels = hotelsRes.hotels || [];
+      const bookings = bookingsRes.bookings || [];
+      const es = earningsRes.stats || {};
+      const totalRevenue = (earningsRes.ledger || []).filter(l => l.paymentStatus !== 'refunded').reduce((s, l) => s + (l.originalPrice || 0), 0);
+      setStats({ hotels: hotels.length, bookings: bookings.length, totalRevenue, netEarnings: es.totalEarned||0, commissionDeducted: es.totalCommission||0, pendingBalance: es.pendingBalance||0 });
+      setRecentBookings(bookings.slice(0, 6));
+      setLoading(false);
+    } catch (err) {
+      console.error('Error fetching partner stats:', err);
+    }
+  };
+
+  // Initial load
   useEffect(() => {
-    Promise.all([hotelService.getPartnerHotels(), bookingService.getPartnerBookings(), payoutService.getPartnerEarnings()])
-      .then(([hotelsRes, bookingsRes, earningsRes]) => {
-        const hotels = hotelsRes.hotels || [];
-        const bookings = bookingsRes.bookings || [];
-        const es = earningsRes.stats || {};
-        const totalRevenue = (earningsRes.ledger || []).filter(l => l.paymentStatus !== 'refunded').reduce((s, l) => s + (l.originalPrice || 0), 0);
-        setStats({ hotels: hotels.length, bookings: bookings.length, totalRevenue, netEarnings: es.totalEarned||0, commissionDeducted: es.totalCommission||0, pendingBalance: es.pendingBalance||0 });
-        setRecentBookings(bookings.slice(0, 6));
-      }).catch(() => {}).finally(() => setLoading(false));
+    fetchPartnerStats();
   }, []);
+
 
   const v = (val) => loading ? '—' : val;
   const statusBadge = (s) => s === 'confirmed' ? 'badge-green' : s === 'cancelled' ? 'badge-red' : s === 'completed' ? 'badge-blue' : 'badge-gray';

@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { Link } from 'react-router-dom';
-import { FiBell, FiBook, FiMessageSquare, FiX, FiCheckCircle, FiXCircle, FiCalendar, FiUserPlus, FiCheck, FiDollarSign } from 'react-icons/fi';
+import { FiBell, FiBook, FiMessageSquare, FiX, FiCheckCircle, FiXCircle, FiCalendar, FiUserPlus, FiCheck, FiDollarSign } from 'react-icons/fi/index.js';
 import { bookingService } from '../services/bookingService';
 import { feedbackService } from '../services/feedbackService';
 import { notificationService } from '../services/notificationService';

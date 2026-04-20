@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { feedbackService } from '../../services/feedbackService';
-import { FiSend, FiMessageSquare } from 'react-icons/fi';
+import { FiSend, FiMessageSquare } from 'react-icons/fi/index.js';
 
 const PartnerFeedback = () => {
   const [feedbackList, setFeedbackList] = useState([]);

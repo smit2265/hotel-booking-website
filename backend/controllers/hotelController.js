@@ -4,6 +4,7 @@ const Room = require('../models/Room');
 const Booking = require('../models/Booking');
 const User = require('../models/User');
 const { validateObjectId } = require('../middleware/auth');
+const { sendHotelRejectionEmail } = require('../utils/email');
 
 const serverError = (res, error) => res.status(500).json({
   success: false,
@@ -254,6 +255,12 @@ exports.createHotel = async (req, res) => {
       isApproved: req.user.role === 'admin' ? true : false
     });
 
+    // Send hotel registration confirmation email
+    if (owner) {
+      const { sendHotelRegistrationEmail } = require('../utils/email');
+      sendHotelRegistrationEmail(owner, hotel.name).catch(() => {});
+    }
+
     res.status(201).json({
       success: true,
       hotel
@@ -360,7 +367,7 @@ exports.deleteHotel = async (req, res) => {
     if (!validateObjectId(req.params.id)) {
       return res.status(400).json({ success: false, message: 'Invalid hotel ID' });
     }
-    const hotel = await Hotel.findById(req.params.id);
+    const hotel = await Hotel.findById(req.params.id).populate('ownerId');
 
     if (!hotel) {
       return res.status(404).json({
@@ -370,11 +377,16 @@ exports.deleteHotel = async (req, res) => {
     }
 
     // Check ownership
-    if (hotel.ownerId.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
+    if (hotel.ownerId._id.toString() !== req.user._id.toString() && req.user.role !== 'admin') {
       return res.status(403).json({
         success: false,
         message: 'Not authorized to delete this hotel'
       });
+    }
+
+    // Send rejection email if admin is deleting/rejecting a pending hotel
+    if (req.user.role === 'admin' && !hotel.isApproved) {
+      await sendHotelRejectionEmail(hotel.ownerId, hotel.name, 'Your hotel did not meet our requirements.');
     }
 
     // Delete hotel and rooms (bookings kept for records)

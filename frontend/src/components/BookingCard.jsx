@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { FiCalendar, FiMapPin, FiMoon, FiStar, FiTag, FiDownload, FiTrash2 } from 'react-icons/fi';
+import { FiCalendar, FiMapPin, FiMoon, FiStar, FiTag, FiDownload, FiTrash2 } from 'react-icons/fi/index.js';
 import { useNavigate } from 'react-router-dom';
 import { bookingService } from '../services/bookingService';
 

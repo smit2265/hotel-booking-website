@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FiSearch, FiMapPin, FiX, FiChevronDown } from 'react-icons/fi';
+import { FiSearch, FiMapPin, FiX, FiChevronDown } from 'react-icons/fi/index.js';
 import { hotelService } from '../services/hotelService';
 import HotelCard from '../components/HotelCard';
 import Navbar from '../components/Navbar';
@@ -72,7 +72,9 @@ const HotelsPage = () => {
       const response = await hotelService.getHotels(params);
       setHotels(response.hotels);
       setPagination({ page: response.currentPage, totalPages: response.totalPages, total: response.total });
-    } catch { } finally { setLoading(false); }
+    } catch (err) {
+      console.error('Error fetching hotels:', err);
+    } finally { setLoading(false); }
   };
 
   const applyFilters = () => {

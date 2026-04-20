@@ -9,9 +9,15 @@ import favoritesService from '../services/favoritesService';
 import Navbar from '../components/Navbar';
 import { hotelImg, resolveImg } from '../data/hotelImages';
 import useKeyboard from '../hooks/useKeyboard';
-import { FiMapPin, FiStar, FiHeart, FiWifi, FiCalendar, FiUsers, FiPhone, FiMail, FiEdit2, FiTrash2, FiChevronLeft, FiChevronRight, FiX, FiMaximize2 } from 'react-icons/fi';
+import { FiMapPin, FiStar, FiHeart, FiWifi, FiCalendar, FiUsers, FiPhone, FiMail, FiEdit2, FiTrash2, FiChevronLeft, FiChevronRight, FiX, FiMaximize2 } from 'react-icons/fi/index.js';
 
 const HotelDetailsPage = () => {
+    // ...existing code...
+    // Place these at the top level of the component, not inside any return or JSX
+    const roomTypeColor = { standard: 'badge-gray', deluxe: 'badge-blue', suite: 'badge-purple', presidential: 'badge-yellow' };
+    const stars = (n) => Array.from({ length: 5 }, (_, i) => (
+      <FiStar key={i} size={14} className={i < n ? 'text-amber-400 fill-current' : 'text-slate-200'} />
+    ));
   const { id } = useParams();
   const navigate = useNavigate();
   const { user } = useAuth();
@@ -23,7 +29,7 @@ const HotelDetailsPage = () => {
   const [selectedRoom, setSelectedRoom] = useState(null);
   const [isFavorite, setIsFavorite] = useState(false);
   const [currentImageIndex, setCurrentImageIndex] = useState(0);
-  const [bookingData, setBookingData] = useState({ checkIn: '', checkOut: '', rooms: 1 });
+  const [bookingData, setBookingData] = useState({ checkIn: '', checkOut: '', rooms: 1, guests: '' });
   const [reviews, setReviews] = useState([]);
   const [showReviewForm, setShowReviewForm] = useState(false);
   const [newReview, setNewReview] = useState({ rating: 5, comment: '' });
@@ -147,7 +153,14 @@ const HotelDetailsPage = () => {
     if (!bookingData.checkIn || !bookingData.checkOut) { alert('Please select check-in and check-out dates'); return; }
     if (new Date(bookingData.checkIn) >= new Date(bookingData.checkOut)) { alert('Check-out must be after check-in'); return; }
     if (!selectedRoom) { alert('Please select a room'); return; }
-    navigate(`/booking/${id}`, { state: { hotel, rooms, bookingData: { ...bookingData, roomId: selectedRoom._id } } });
+    const maxGuests = bookingData.rooms * (selectedRoom?.maxGuests || selectedRoom?.capacity || 1);
+    if (bookingData.guests < 1 || bookingData.guests > maxGuests) {
+      alert(`Number of guests must be between 1 and ${maxGuests} for the selected rooms.`);
+      return;
+    }
+    const bookingState = { hotel, rooms, bookingData: { ...bookingData, roomId: selectedRoom._id } };
+    localStorage.setItem('bookingState', JSON.stringify(bookingState));
+    navigate(`/booking/${id}`, { state: bookingState });
   };
 
   const calculateTotal = () => {
@@ -171,52 +184,20 @@ const HotelDetailsPage = () => {
       </div>
     </div>
   );
-
-  if (error || !hotel) return (
-    <div className="min-h-screen bg-slate-50"><Navbar />
-      <div className="max-w-7xl mx-auto px-4 py-20 text-center">
-        <p className="text-slate-500 text-lg">{error || 'Hotel not found'}</p>
-      </div>
-    </div>
-  );
-
-  const fallback = hotelImg(hotel._id);
-  const images = hotel.images?.length > 0 ? hotel.images.map(img => resolveImg(img, hotel._id)) : [fallback];
-  const imgCount = images.length;
-
-  const roomTypeColor = { standard: 'badge-gray', deluxe: 'badge-blue', suite: 'badge-purple', presidential: 'badge-yellow' };
-  const stars = (n) => Array.from({ length: 5 }, (_, i) => (
-    <FiStar key={i} size={14} className={i < n ? 'text-amber-400 fill-current' : 'text-slate-200'} />
-  ));
+  const images = hotel?.images || [];
+  const imgCount = images.length || 1;
+  const fallback = hotelImg.default || 'https://images.unsplash.com/photo-1631049307264-da0ec9d70304?w=400';
 
   return (
     <div className="min-h-screen bg-slate-50">
       <Navbar />
-
       {/* Lightbox */}
       {lightbox && (
-        <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center"
-          onClick={() => setLightbox(false)}>
+        <div className="fixed inset-0 z-50 bg-black/95 flex items-center justify-center" onClick={() => setLightbox(false)}>
           <button onClick={() => setLightbox(false)}
             className="absolute top-4 right-4 w-10 h-10 bg-white/10 hover:bg-white/25 text-white rounded-full flex items-center justify-center transition-all z-10">
             <FiX size={20} />
           </button>
-          {imgCount > 1 && (
-            <>
-              <button onClick={e => { e.stopPropagation(); prevImage(); }}
-                className="absolute left-4 top-1/2 -translate-y-1/2 w-12 h-12 bg-white/10 hover:bg-white/25 text-white rounded-full flex items-center justify-center transition-all z-10">
-                <FiChevronLeft size={26} />
-              </button>
-              <button onClick={e => { e.stopPropagation(); nextImage(); }}
-                className="absolute right-4 top-1/2 -translate-y-1/2 w-12 h-12 bg-white/10 hover:bg-white/25 text-white rounded-full flex items-center justify-center transition-all z-10">
-                <FiChevronRight size={26} />
-              </button>
-            </>
-          )}
-          <img src={images[currentImageIndex]} alt={hotel.name}
-            className="max-h-[88vh] max-w-[88vw] object-contain rounded-xl shadow-2xl"
-            onClick={e => e.stopPropagation()}
-            onError={e => { e.target.src = fallback; }} />
           {imgCount > 1 && (
             <div className="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-2">
               {images.map((_, i) => (
@@ -234,48 +215,36 @@ const HotelDetailsPage = () => {
       {/* Image Gallery */}
       <div className="bg-slate-900">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 py-4">
-          <div className="relative h-80 md:h-[420px] rounded-2xl overflow-hidden cursor-pointer group/gal"
-            onClick={() => setLightbox(true)}>
-            <img src={images[currentImageIndex]} alt={hotel.name}
-              className="w-full h-full object-cover transition-transform duration-500 group-hover/gal:scale-[1.02]"
-              onError={e => { e.target.src = fallback; }} />
+          <div className="relative h-80 md:h-[420px] rounded-2xl overflow-hidden cursor-pointer group/gal" onClick={() => setLightbox(true)}>
+            <img src={images[currentImageIndex]} alt={hotel.name} className="w-full h-full object-cover transition-transform duration-500 group-hover/gal:scale-[1.02]" onError={e => { e.target.src = fallback; }} />
             <div className="absolute inset-0 bg-gradient-to-t from-slate-900/60 via-transparent to-transparent" />
-
             {/* Expand hint */}
             <div className="absolute top-4 left-4 flex items-center gap-1.5 bg-black/40 text-white text-xs px-2.5 py-1.5 rounded-lg opacity-0 group-hover/gal:opacity-100 transition-opacity">
               <FiMaximize2 size={12} /> Click to expand
             </div>
-
             {/* Prev / Next arrows */}
             {imgCount > 1 && (
               <>
-                <button onClick={e => { e.stopPropagation(); prevImage(); }}
-                  className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/65 text-white rounded-full flex items-center justify-center transition-all opacity-0 group-hover/gal:opacity-100">
+                <button onClick={e => { e.stopPropagation(); prevImage(); }} className="absolute left-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/65 text-white rounded-full flex items-center justify-center transition-all opacity-0 group-hover/gal:opacity-100">
                   <FiChevronLeft size={20} />
                 </button>
-                <button onClick={e => { e.stopPropagation(); nextImage(); }}
-                  className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/65 text-white rounded-full flex items-center justify-center transition-all opacity-0 group-hover/gal:opacity-100">
+                <button onClick={e => { e.stopPropagation(); nextImage(); }} className="absolute right-3 top-1/2 -translate-y-1/2 w-10 h-10 bg-black/40 hover:bg-black/65 text-white rounded-full flex items-center justify-center transition-all opacity-0 group-hover/gal:opacity-100">
                   <FiChevronRight size={20} />
                 </button>
               </>
             )}
-
             {/* Dot indicators */}
             {imgCount > 1 && (
               <div className="absolute bottom-14 left-1/2 -translate-x-1/2 flex gap-1.5">
                 {images.map((_, i) => (
-                  <button key={i} onClick={e => { e.stopPropagation(); setCurrentImageIndex(i); }}
-                    className={`rounded-full transition-all ${i === currentImageIndex ? 'w-5 h-2 bg-white' : 'w-2 h-2 bg-white/50 hover:bg-white/80'}`} />
+                  <button key={i} onClick={e => { e.stopPropagation(); setCurrentImageIndex(i); }} className={`rounded-full transition-all ${i === currentImageIndex ? 'w-5 h-2 bg-white' : 'w-2 h-2 bg-white/50 hover:bg-white/80'}`} />
                 ))}
               </div>
             )}
-
             {/* Favorite */}
-            <button onClick={e => { e.stopPropagation(); handleFavoriteToggle(); }}
-              className={`absolute top-4 right-4 w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-all duration-200 ${isFavorite ? 'bg-red-500 text-white' : 'bg-white/90 text-slate-600 hover:text-red-500'}`}>
+            <button onClick={e => { e.stopPropagation(); handleFavoriteToggle(); }} className={`absolute top-4 right-4 w-10 h-10 rounded-full flex items-center justify-center shadow-lg transition-all duration-200 ${isFavorite ? 'bg-red-500 text-white' : 'bg-white/90 text-slate-600 hover:text-red-500'}`}>
               <FiHeart size={18} className={isFavorite ? 'fill-current' : ''} />
             </button>
-
             {/* Rating + count */}
             <div className="absolute bottom-4 left-4 flex items-center gap-2">
               <div className="flex items-center gap-1 bg-white/90 backdrop-blur-sm px-3 py-1.5 rounded-xl shadow">
@@ -290,13 +259,11 @@ const HotelDetailsPage = () => {
               )}
             </div>
           </div>
-
           {/* Thumbnails */}
           {imgCount > 1 && (
             <div className="flex gap-2 mt-3 overflow-x-auto pb-1">
               {images.map((img, i) => (
-                <button key={i} onClick={() => setCurrentImageIndex(i)}
-                  className={`flex-shrink-0 w-20 h-14 rounded-xl overflow-hidden border-2 transition-all ${i === currentImageIndex ? 'border-primary-500' : 'border-transparent opacity-60 hover:opacity-100'}`}>
+                <button key={i} onClick={() => setCurrentImageIndex(i)} className={`flex-shrink-0 w-20 h-14 rounded-xl overflow-hidden border-2 transition-all ${i === currentImageIndex ? 'border-primary-500' : 'border-transparent opacity-60 hover:opacity-100'}`}>
                   <img src={img} alt="" className="w-full h-full object-cover" onError={e => { e.target.src = fallback; }} />
                 </button>
               ))}
@@ -307,10 +274,8 @@ const HotelDetailsPage = () => {
 
       <div className="max-w-7xl mx-auto px-4 sm:px-6 py-8">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-
           {/* Left Column */}
           <div className="lg:col-span-2 space-y-6">
-
             {/* Hotel Info */}
             <div className="card p-6">
               <h1 className="text-2xl font-bold text-slate-800 mb-2">{hotel.name}</h1>
@@ -341,9 +306,7 @@ const HotelDetailsPage = () => {
               ) : (
                 <div className="divide-y divide-slate-50">
                   {rooms.map(room => (
-                    <div key={room._id}
-                      className={`px-6 py-4 cursor-pointer transition-colors ${selectedRoom?._id === room._id ? 'bg-primary-50 border-l-4 border-l-primary-500' : 'hover:bg-slate-50 border-l-4 border-l-transparent'}`}
-                      onClick={() => setSelectedRoom(room)}>
+                    <div key={room._id} className={`px-6 py-4 cursor-pointer transition-colors ${selectedRoom?._id === room._id ? 'bg-primary-50 border-l-4 border-l-primary-500' : 'hover:bg-slate-50 border-l-4 border-l-transparent'}`} onClick={() => setSelectedRoom(room)}>
                       <div className="flex items-start justify-between gap-4">
                         <div className="flex items-start gap-3 flex-1">
                           <div className={`w-4 h-4 rounded-full border-2 flex-shrink-0 mt-1 ${selectedRoom?._id === room._id ? 'border-primary-600 bg-primary-600' : 'border-slate-300'}`} />
@@ -396,23 +359,12 @@ const HotelDetailsPage = () => {
               <div className="px-6 py-4 border-b border-slate-100 flex items-center justify-between">
                 <h2 className="font-semibold text-slate-800 flex items-center gap-2"><FiMapPin size={15} className="text-primary-600" /> Location</h2>
                 {hotel.mapLink ? (
-                  <a href={hotel.mapLink} target="_blank" rel="noopener noreferrer"
-                    className="text-xs text-primary-600 hover:underline font-medium">Open in Google Maps ↗</a>
+                  <a href={hotel.mapLink} target="_blank" rel="noopener noreferrer" className="text-xs text-primary-600 hover:underline font-medium">Open in Google Maps ↗</a>
                 ) : (
-                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([hotel.name, hotel.address, hotel.city, hotel.state, 'India'].filter(Boolean).join(', '))}`}
-                    target="_blank" rel="noopener noreferrer"
-                    className="text-xs text-primary-600 hover:underline font-medium">Open in Google Maps ↗</a>
+                  <a href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent([hotel.name, hotel.address, hotel.city, hotel.state, 'India'].filter(Boolean).join(', '))}`} target="_blank" rel="noopener noreferrer" className="text-xs text-primary-600 hover:underline font-medium">Open in Google Maps ↗</a>
                 )}
               </div>
-              <iframe
-                key={hotel._id}
-                title="map"
-                width="100%"
-                height="300"
-                loading="lazy"
-                className="block"
-                src={`https://www.google.com/maps?q=${encodeURIComponent([hotel.name, hotel.address, hotel.city, hotel.state, 'India'].filter(Boolean).join(', '))}&output=embed&z=16`}
-              />
+              <iframe key={hotel._id} title="map" width="100%" height="300" loading="lazy" className="block" src={`https://www.google.com/maps?q=${encodeURIComponent([hotel.name, hotel.address, hotel.city, hotel.state, 'India'].filter(Boolean).join(', '))}&output=embed&z=16`} />
               <div className="px-6 py-3 bg-slate-50 border-t border-slate-100">
                 <p className="text-sm text-slate-600 flex items-center gap-1.5">
                   <FiMapPin size={13} className="text-primary-500 flex-shrink-0" />
@@ -431,13 +383,11 @@ const HotelDetailsPage = () => {
                   </button>
                 )}
               </div>
-
               {user?.role === 'user' && !userReview && !hasCompletedBooking && (
                 <div className="px-6 py-3 bg-amber-50 border-b border-amber-100">
                   <p className="text-amber-700 text-sm">Complete a stay to write a review.</p>
                 </div>
               )}
-
               {showReviewForm && (
                 <div className="px-6 py-5 border-b border-slate-100 bg-slate-50">
                   <h3 className="font-semibold text-slate-800 mb-4">{editingReview ? 'Edit Review' : 'Write a Review'}</h3>
@@ -450,8 +400,7 @@ const HotelDetailsPage = () => {
                     </div>
                     <div>
                       <label className="label">Comment</label>
-                      <textarea rows={3} className="input resize-none" maxLength={500}
-                        value={newReview.comment} onChange={e => setNewReview({ ...newReview, comment: e.target.value })} required />
+                      <textarea rows={3} className="input resize-none" maxLength={500} value={newReview.comment} onChange={e => setNewReview({ ...newReview, comment: e.target.value })} required />
                       <p className="text-xs text-slate-400 mt-1">{newReview.comment.length}/500</p>
                     </div>
                     <div className="flex gap-3">
@@ -463,7 +412,6 @@ const HotelDetailsPage = () => {
                   </form>
                 </div>
               )}
-
               {reviews.length === 0 ? (
                 <p className="p-6 text-slate-400 text-sm">No reviews yet. Be the first to review!</p>
               ) : (
@@ -514,31 +462,39 @@ const HotelDetailsPage = () => {
                   <span className="text-sm font-normal text-slate-400 ml-1">/ night</span>
                 </p>
               </div>
-
               <div className="space-y-3 mb-4">
                 <div>
                   <label className="label flex items-center gap-1.5"><FiCalendar size={13} /> Check-in</label>
-                  <input type="date" className="input"
-                    value={bookingData.checkIn} onChange={e => setBookingData({ ...bookingData, checkIn: e.target.value })}
-                    min={new Date().toISOString().split('T')[0]} />
+                  <input type="date" className="input" value={bookingData.checkIn} onChange={e => setBookingData({ ...bookingData, checkIn: e.target.value })} min={new Date().toISOString().split('T')[0]} />
                 </div>
                 <div>
                   <label className="label flex items-center gap-1.5"><FiCalendar size={13} /> Check-out</label>
-                  <input type="date" className="input"
-                    value={bookingData.checkOut} onChange={e => setBookingData({ ...bookingData, checkOut: e.target.value })}
-                    min={bookingData.checkIn || new Date().toISOString().split('T')[0]} />
+                  <input type="date" className="input" value={bookingData.checkOut} onChange={e => setBookingData({ ...bookingData, checkOut: e.target.value })} min={bookingData.checkIn || new Date().toISOString().split('T')[0]} />
+                </div>
+                <div>
+                  <label className="label flex items-center gap-1.5"><FiUsers size={13} /> Number of Guests</label>
+                  <input
+                    type="text"
+                    className="input"
+                    pattern="[0-9]*"
+                    inputMode="numeric"
+                    placeholder="Enter number of guests"
+                    value={bookingData.guests}
+                    onChange={e => {
+                      const val = e.target.value.replace(/[^0-9]/g, '');
+                      setBookingData({ ...bookingData, guests: val ? Number(val) : '' });
+                    }}
+                    required
+                  />
+                  <span className="text-xs text-slate-400 ml-1">Max guests: {bookingData.rooms * (selectedRoom?.maxGuests || selectedRoom?.capacity || 1) || 1}</span>
                 </div>
                 <div>
                   <label className="label">Number of Rooms</label>
                   <select className="input" value={bookingData.rooms} onChange={e => setBookingData({ ...bookingData, rooms: parseInt(e.target.value) })}>
                     {(() => {
-                      const available = roomAvailability[selectedRoom?._id] !== undefined 
-                        ? roomAvailability[selectedRoom._id] 
-                        : selectedRoom?.totalRooms || 1;
+                      const available = roomAvailability[selectedRoom?._id] !== undefined ? roomAvailability[selectedRoom._id] : selectedRoom?.totalRooms || 1;
                       const maxRooms = Math.min(5, available);
-                      if (maxRooms <= 0) {
-                        return <option value={0}>No rooms available</option>;
-                      }
+                      if (maxRooms <= 0) return <option value={0}>No rooms available</option>;
                       return Array.from({ length: maxRooms }, (_, i) => i + 1).map(n => (
                         <option key={n} value={n}>{n} Room{n > 1 ? 's' : ''}</option>
                       ));
@@ -546,7 +502,6 @@ const HotelDetailsPage = () => {
                   </select>
                 </div>
               </div>
-
               {selectedRoom && nights > 0 && (
                 <div className="bg-slate-50 rounded-xl p-4 mb-4 space-y-2 text-sm">
                   <div className="flex justify-between text-slate-600">
@@ -558,11 +513,9 @@ const HotelDetailsPage = () => {
                   </div>
                 </div>
               )}
-
               <button className="btn btn-primary w-full py-3 text-base" onClick={handleBooking}>
                 {user ? 'Book Now' : 'Login to Book'}
               </button>
-
               {!user && <p className="text-xs text-slate-400 text-center mt-2">You need to be logged in to book</p>}
             </div>
           </div>
@@ -570,6 +523,6 @@ const HotelDetailsPage = () => {
       </div>
     </div>
   );
-};
+}
 
 export default HotelDetailsPage;

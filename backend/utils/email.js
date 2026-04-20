@@ -1,3 +1,63 @@
+// Send hotel registration confirmation email to owner
+const sendHotelRegistrationEmail = async (owner, hotelName) => {
+  try {
+    const transporter = createTransporter();
+    await transporter.sendMail({
+      from: getAdminEmail(),
+      to: owner.email,
+      subject: `Hotel Registration Received - "${hotelName}"`,
+      html: `
+        <div style="font-family:Arial,sans-serif;padding:20px;max-width:600px;margin:0 auto">
+          <div style="background:linear-gradient(135deg,#4F46E5,#7C3AED);color:white;padding:28px;text-align:center;border-radius:12px 12px 0 0">
+            <h2 style="margin:0;font-size:26px">🏨 Hotel Registration Submitted</h2>
+            <p style="margin:10px 0 0;opacity:0.9">Thank you for submitting your hotel</p>
+          </div>
+          <div style="background:#F9FAFB;padding:24px;border:1px solid #E5E7EB;border-radius:0 0 12px 12px">
+            <p style="color:#374151;font-size:16px">Dear <strong>${owner.name}</strong>,</p>
+            <p style="color:#374151;line-height:1.6">We have received your registration for <strong>"${hotelName}"</strong>. Our team will review your submission and notify you once your hotel is approved or if we need more information.</p>
+            <div style="background:white;padding:20px;border-radius:10px;margin:20px 0;border-left:5px solid #4F46E5;box-shadow:0 2px 8px rgba(0,0,0,0.06)"><h3 style="margin-top:0;color:#4F46E5">What Happens Next?</h3><ul style="color:#374151;line-height:2;padding-left:20px"><li>Our admin team will review your hotel details</li><li>You will receive an email when your hotel is approved or rejected</li><li>You can check your hotel status in your dashboard</li></ul></div>
+            <div style="background:#ECFDF5;padding:16px;border-radius:8px;margin:16px 0;text-align:center"><p style="margin:0;color:#065F46;font-size:15px">Thank you for partnering with <strong>HotelHub</strong>!</p></div>
+            <p style="color:#6B7280;font-size:12px;margin-top:20px;border-top:1px solid #E5E7EB;padding-top:15px;text-align:center">© ${new Date().getFullYear()} HotelHub. All rights reserved.</p>
+          </div>
+        </div>`
+    });
+    return true;
+  } catch (error) {
+    console.error('Hotel registration email error:', error.message);
+    return false;
+  }
+};
+
+// Send hotel rejection email to owner
+const sendHotelRejectionEmail = async (owner, hotelName, reason) => {
+  try {
+    const transporter = createTransporter();
+    await transporter.sendMail({
+      from: getAdminEmail(),
+      to: owner.email,
+      subject: `Hotel Registration Rejected - "${hotelName}"`,
+      html: `
+        <div style="font-family:Arial,sans-serif;padding:20px;max-width:600px;margin:0 auto">
+          <div style="background:#EF4444;color:white;padding:28px;text-align:center;border-radius:12px 12px 0 0">
+            <h2 style="margin:0;font-size:26px">Hotel Registration Rejected</h2>
+            <p style="margin:10px 0 0;opacity:0.9">Your hotel could not be approved</p>
+          </div>
+          <div style="background:#F9FAFB;padding:24px;border:1px solid #E5E7EB;border-radius:0 0 12px 12px">
+            <p style="color:#374151;font-size:16px">Dear <strong>${owner.name}</strong>,</p>
+            <p style="color:#374151;line-height:1.6">We regret to inform you that your hotel <strong>"${hotelName}"</strong> was not approved.</p>
+            ${reason ? `<div style='background:#FEF2F2;padding:14px;border-radius:8px;margin:16px 0;border-left:4px solid #DC2626'><p style='margin:0;color:#991B1B'><strong>Reason:</strong> ${reason}</p></div>` : ''}
+            <p style="color:#374151">If you have questions or wish to appeal, please contact our support team.</p>
+            <div style="background:#F3F4F6;padding:15px;border-radius:8px;margin-top:20px;text-align:center"><p style="margin:0;color:#6B7280;font-size:13px">Thank you for your interest in HotelHub.</p></div>
+            <p style="color:#6B7280;font-size:12px;margin-top:20px;border-top:1px solid #E5E7EB;padding-top:15px;text-align:center">© ${new Date().getFullYear()} HotelHub. All rights reserved.</p>
+          </div>
+        </div>`
+    });
+    return true;
+  } catch (error) {
+    console.error('Hotel rejection email error:', error.message);
+    return false;
+  }
+};
 const nodemailer = require('nodemailer');
 const { generateBookingBillPDF } = require('./pdfBill');
 
@@ -58,6 +118,7 @@ const sendBookingConfirmation = async (booking, hotel, user, room) => {
               <p><strong>Check-in:</strong> ${new Date(booking.checkIn).toLocaleDateString()}</p>
               <p><strong>Check-out:</strong> ${new Date(booking.checkOut).toLocaleDateString()}</p>
               <p><strong>Number of Rooms:</strong> ${booking.numberOfRooms}</p>
+              <p><strong>Number of Guests:</strong> ${booking.numberOfGuests || 1}</p>
 
               <p><strong>Total Price:</strong> ₹${booking.totalPrice?.toLocaleString('en-IN') || '0'}</p>
             </div>
@@ -90,6 +151,7 @@ const sendBookingConfirmation = async (booking, hotel, user, room) => {
               <p><strong>Check-in:</strong> ${new Date(booking.checkIn).toLocaleDateString()}</p>
               <p><strong>Check-out:</strong> ${new Date(booking.checkOut).toLocaleDateString()}</p>
               <p><strong>Number of Rooms:</strong> ${booking.numberOfRooms}</p>
+              <p><strong>Number of Guests:</strong> ${booking.numberOfGuests || 1}</p>
 
               <p><strong>Total Price:</strong> ₹${booking.totalPrice?.toLocaleString('en-IN') || '0'}</p>
             </div>
@@ -704,5 +766,7 @@ module.exports = {
   sendNewPartnerNotification,
   sendPartnerApprovalNotification,
   sendUserRegistrationEmail,
-  sendPartnerRegistrationEmail
+  sendPartnerRegistrationEmail,
+  sendHotelRegistrationEmail,
+  sendHotelRejectionEmail
 };

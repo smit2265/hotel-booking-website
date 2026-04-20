@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { bookingService } from '../../services/bookingService';
-import { FiDownload, FiFileText } from 'react-icons/fi';
+import { FiDownload, FiFileText } from 'react-icons/fi/index.js';
 
 const PartnerReports = () => {
   const [loading, setLoading] = useState(null);

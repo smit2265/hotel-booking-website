@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import adminService from '../../services/adminService';
 import { bookingService } from '../../services/bookingService';
-import { FiUsers, FiUserX, FiUserCheck, FiTrash2, FiBook, FiSearch, FiAlertTriangle, FiUser, FiPlus } from 'react-icons/fi';
+import { FiUsers, FiUserX, FiUserCheck, FiTrash2, FiBook, FiSearch, FiAlertTriangle, FiUser, FiPlus } from 'react-icons/fi/index.js';
 
 const statusBadge = (s) => s === 'confirmed' ? 'badge-green' : s === 'cancelled' ? 'badge-red' : s === 'completed' ? 'badge-blue' : 'badge-gray';
 
@@ -43,8 +43,13 @@ const AdminUsers = () => {
   useEffect(() => { fetchUsers(); }, []);
 
   const fetchUsers = async () => {
-    try { const r = await adminService.getUsers(); setUsers(r.users || []); }
-    catch { } finally { setLoading(false); }
+    try { 
+      const r = await adminService.getUsers(); 
+      setUsers(r.users || []); 
+      setLoading(false);
+    } catch (err) {
+      console.error('Error fetching users:', err);
+    }
   };
 
   const fetchUserBookings = async (userId, userName) => {
@@ -131,12 +136,19 @@ const AdminUsers = () => {
                     </td>
                     <td>
                       <div className="flex gap-2">
-                        {u.isBlocked
-                          ? <button className="btn btn-sm btn-secondary gap-1" onClick={() => setActionModal({ show: true, type: 'unblock', userId: u._id })}><FiUserCheck size={12} /> Unblock</button>
-                          : <button className="btn btn-sm btn-secondary gap-1" onClick={() => setActionModal({ show: true, type: 'block', userId: u._id })}><FiUserX size={12} /> Block</button>
-                        }
-                        <button className="btn btn-sm border border-amber-200 text-amber-600 hover:bg-amber-50 gap-1" onClick={() => setWarningModal(u)}><FiAlertTriangle size={12} /> Warn</button>
-                        <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => setActionModal({ show: true, type: 'delete', userId: u._id })}><FiTrash2 size={12} /> Delete</button>
+                        {u.role !== 'admin' && (
+                          <>
+                            {u.isBlocked
+                              ? <button className="btn btn-sm btn-secondary gap-1" onClick={() => setActionModal({ show: true, type: 'unblock', userId: u._id })}><FiUserCheck size={12} /> Unblock</button>
+                              : <button className="btn btn-sm btn-secondary gap-1" onClick={() => setActionModal({ show: true, type: 'block', userId: u._id })}><FiUserX size={12} /> Block</button>
+                            }
+                            <button className="btn btn-sm border border-amber-200 text-amber-600 hover:bg-amber-50 gap-1" onClick={() => setWarningModal(u)}><FiAlertTriangle size={12} /> Warn</button>
+                            <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => setActionModal({ show: true, type: 'delete', userId: u._id })}><FiTrash2 size={12} /> Delete</button>
+                          </>
+                        )}
+                        {u.role === 'admin' && (
+                          <span className="text-xs text-slate-500 font-medium">Admin - Cannot be modified</span>
+                        )}
                       </div>
                     </td>
                   </tr>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { bookingService } from '../../services/bookingService';
-import { FiX, FiBook, FiCheckCircle, FiClock, FiXCircle } from 'react-icons/fi';
+import { FiX, FiBook, FiCheckCircle, FiClock, FiXCircle } from 'react-icons/fi/index.js';
 
 const statusBadge = (s) => s === 'confirmed' ? 'badge-green' : s === 'cancelled' ? 'badge-red' : s === 'completed' ? 'badge-blue' : 'badge-gray';
 
@@ -55,12 +55,18 @@ const PartnerBookings = () => {
   const [cancelTarget, setCancelTarget] = useState(null);
   const [cancelling, setCancelling] = useState(false);
 
-  useEffect(() => { fetchBookings(); }, []);
-
   const fetchBookings = async () => {
-    try { const r = await bookingService.getPartnerBookings(); setBookings(r.bookings || []); }
-    catch { } finally { setLoading(false); }
+    try { 
+      const r = await bookingService.getPartnerBookings(); 
+      setBookings(r.bookings || []); 
+      setLoading(false);
+    } catch (err) {
+      console.error('Error fetching partner bookings:', err);
+    }
   };
+
+  // Initial load
+  useEffect(() => { fetchBookings(); }, []);
 
   const handleCancel = async (id, reason) => {
     setCancelling(true);

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import adminService from '../../services/adminService';
-import { FiBook, FiBell, FiX } from 'react-icons/fi';
+import { FiBook, FiBell, FiX } from 'react-icons/fi/index.js';
 
 const statusBadge = (s) => s === 'confirmed' ? 'badge-green' : s === 'cancelled' ? 'badge-red' : s === 'completed' ? 'badge-blue' : 'badge-gray';
 

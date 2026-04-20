@@ -1,6 +1,6 @@
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { FiFileText, FiMail } from 'react-icons/fi';
+import { FiFileText, FiMail } from 'react-icons/fi/index.js';
 import defaultAdminDetails from '../data/adminDetails';
 
 const TermsPage = () => {

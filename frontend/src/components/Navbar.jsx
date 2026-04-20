@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FiMenu, FiX, FiLogOut, FiGrid, FiHome, FiSearch, FiTag, FiInfo, FiMail } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiMenu, FiX, FiLogOut, FiGrid, FiHome, FiSearch, FiTag, FiInfo, FiMail } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 import NotificationBell from './NotificationBell';
 
 const Navbar = () => {

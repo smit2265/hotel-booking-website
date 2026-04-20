@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import adminService from '../../services/adminService';
-import { FiDownload, FiFileText } from 'react-icons/fi';
+import { FiDownload, FiFileText } from 'react-icons/fi/index.js';
 
 const AdminReports = () => {
   const [loading, setLoading] = useState(null);

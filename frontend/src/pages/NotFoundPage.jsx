@@ -1,6 +1,6 @@
 import { useNavigate } from 'react-router-dom';
-import { FiHome, FiArrowLeft, FiSearch } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiHome, FiArrowLeft, FiSearch } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 
 const NotFoundPage = () => {
   const navigate = useNavigate();

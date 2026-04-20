@@ -1,7 +1,7 @@
 import { Outlet, Link, useLocation } from 'react-router-dom';
 import Sidebar from '../components/Sidebar';
 import { useAuth } from '../context/AuthContext';
-import { FiExternalLink, FiChevronRight } from 'react-icons/fi';
+import { FiExternalLink, FiChevronRight } from 'react-icons/fi/index.js';
 import NotificationBell from '../components/NotificationBell';
 
 const titles = {

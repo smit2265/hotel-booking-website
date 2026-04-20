@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useParams, Link } from 'react-router-dom';
-import { FiPlus, FiX, FiUpload, FiMapPin, FiClock, FiMail, FiHome, FiCheck } from 'react-icons/fi';
+import { FiPlus, FiX, FiUpload, FiMapPin, FiClock, FiMail, FiHome, FiCheck } from 'react-icons/fi/index.js';
 import { hotelService } from '../../services/hotelService';
 import adminService from '../../services/adminService';
 import { useAuth } from '../../context/AuthContext';

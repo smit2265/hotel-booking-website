@@ -1,5 +1,5 @@
-import { FiMail, FiPhone, FiMapPin, FiFacebook, FiTwitter, FiInstagram, FiLinkedin } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiMail, FiPhone, FiMapPin, FiFacebook, FiTwitter, FiInstagram, FiLinkedin } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 import defaultAdminDetails from '../data/adminDetails';
 import { useAdmin } from '../context/AdminContext';
 

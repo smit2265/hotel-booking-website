@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom';
 import { bookingService } from '../../services/bookingService';
 import { reviewService } from '../../services/reviewService';
 import BookingCard from '../../components/BookingCard';
-import { FiBook } from 'react-icons/fi';
+import { FiBook } from 'react-icons/fi/index.js';
 
 const UserBookings = () => {
   const [bookings, setBookings] = useState([]);
@@ -16,6 +16,17 @@ const UserBookings = () => {
   const [newReview, setNewReview] = useState({ rating: 5, comment: '' });
   const [submittingReview, setSubmittingReview] = useState(false);
 
+  const fetchBookings = async () => {
+    try { 
+      const r = await bookingService.getMyBookings(); 
+      setBookings(r.bookings); 
+      setLoading(false);
+    } catch (err) {
+      console.error('Error fetching bookings:', err);
+    }
+  };
+
+  // Initial load
   useEffect(() => { fetchBookings(); }, []);
 
   useEffect(() => {
@@ -28,11 +39,6 @@ const UserBookings = () => {
         setReviewMap(Object.fromEntries(filtered.map(x => [x.hid, x.review])));
       });
   }, [bookings]);
-
-  const fetchBookings = async () => {
-    try { const r = await bookingService.getMyBookings(); setBookings(r.bookings); }
-    catch { } finally { setLoading(false); }
-  };
 
   const handleCancelBooking = async () => {
     if (!cancelModal.reason.trim()) return;

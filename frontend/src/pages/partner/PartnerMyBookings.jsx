@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { bookingService } from '../../services/bookingService';
 import BookingCard from '../../components/BookingCard';
-import { FiBook } from 'react-icons/fi';
+import { FiBook } from 'react-icons/fi/index.js';
 
 const PartnerMyBookings = () => {
   const [bookings, setBookings] = useState([]);

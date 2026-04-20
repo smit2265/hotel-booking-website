@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../../context/AuthContext';
 import axios from 'axios';
-import { FiUser, FiLock, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi';
+import { FiUser, FiLock, FiCheck, FiEye, FiEyeOff } from 'react-icons/fi/index.js';
 import PasswordRules, { validatePassword } from '../../components/PasswordRules';
 
 const UserProfile = () => {

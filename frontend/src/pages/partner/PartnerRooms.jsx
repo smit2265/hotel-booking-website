@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import { hotelService } from '../../services/hotelService';
 import { roomService } from '../../services/roomService';
-import { FiEdit2, FiTrash2, FiSearch, FiFilter, FiPlus, FiX } from 'react-icons/fi';
+import { FiEdit2, FiTrash2, FiSearch, FiFilter, FiPlus, FiX } from 'react-icons/fi/index.js';
 
 const roomTypeColor = { standard: 'badge-gray', deluxe: 'badge-blue', suite: 'badge-purple', presidential: 'badge-yellow' };
 

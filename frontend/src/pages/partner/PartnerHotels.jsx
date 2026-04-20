@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { Link } from 'react-router-dom';
 import { hotelService } from '../../services/hotelService';
 import { resolveImg, hotelImg } from '../../data/hotelImages';
-import { FiPlus, FiEdit2, FiTrash2, FiEye, FiMapPin, FiStar, FiGrid, FiSearch, FiHome, FiCheckCircle, FiClock } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiEye, FiMapPin, FiStar, FiGrid, FiSearch, FiHome, FiCheckCircle, FiClock } from 'react-icons/fi/index.js';
 
 const PartnerHotels = () => {
   const [hotels, setHotels] = useState([]);
@@ -10,12 +10,18 @@ const PartnerHotels = () => {
   const [search, setSearch] = useState('');
   const [filter, setFilter] = useState('all');
 
-  useEffect(() => { fetchHotels(); }, []);
-
   const fetchHotels = async () => {
-    try { const r = await hotelService.getPartnerHotels(); setHotels(r.hotels || []); }
-    catch { } finally { setLoading(false); }
+    try { 
+      const r = await hotelService.getPartnerHotels(); 
+      setHotels(r.hotels || []); 
+      setLoading(false);
+    } catch (err) {
+      console.error('Error fetching partner hotels:', err);
+    }
   };
+
+  // Initial load
+  useEffect(() => { fetchHotels(); }, []);
 
   const handleDelete = async (id) => {
     if (!window.confirm('Delete this hotel?')) return;

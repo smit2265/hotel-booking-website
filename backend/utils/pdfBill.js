@@ -76,6 +76,20 @@ const generateBookingBillPDF = async (booking, hotel, user, room, payment = null
 
       y += 60;
 
+      // GUESTS INFO
+      doc.rect(30, y, 265, 45).fill('#FEF9E7').stroke(border);
+      doc.fillColor(primary).fontSize(9).font('Helvetica-Bold').text('GUESTS', 35, y + 5);
+      doc.fillColor(dark).fontSize(11).font('Helvetica-Bold').text(`${booking.numberOfGuests || 1}`, 35, y + 18);
+      doc.fillColor(gray).fontSize(8).font('Helvetica').text('Number of Guests', 35, y + 32);
+
+      // ROOM TYPE INFO
+      doc.rect(300, y, 265, 45).fill('#F0FDF4').stroke(border);
+      doc.fillColor(primary).fontSize(9).font('Helvetica-Bold').text('ROOM DETAILS', 305, y + 5);
+      doc.fillColor(dark).fontSize(9).font('Helvetica').text(room?.roomType ? cap(room.roomType) : 'Standard', 305, y + 18);
+      doc.fillColor(gray).fontSize(8).text(`Price: ${fmtMoney(room?.price || 0)} / night`, 305, y + 32);
+
+      y += 60;
+
       // PAYMENT TABLE
       doc.fillColor(dark).fontSize(10).font('Helvetica-Bold').text('PAYMENT BREAKUP', 30, y);
       doc.strokeColor(primary).lineWidth(1).moveTo(30, y + 12).lineTo(565, y + 12).stroke();

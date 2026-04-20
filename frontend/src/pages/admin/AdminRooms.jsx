@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react';
 import adminService from '../../services/adminService';
 import { roomService } from '../../services/roomService';
-import { FiEdit2, FiTrash2, FiSearch, FiFilter, FiPlus, FiX } from 'react-icons/fi';
+import { FiEdit2, FiTrash2, FiSearch, FiFilter, FiPlus, FiX } from 'react-icons/fi/index.js';
 
 const roomTypeColor = { standard: 'badge-gray', deluxe: 'badge-blue', suite: 'badge-purple', presidential: 'badge-yellow' };
 
@@ -323,6 +323,28 @@ const AdminRooms = () => {
                     </label>
                   ))}
                 </div>
+              </div>
+              {/* Custom Amenity Input */}
+              <div className="mt-3 pt-3 border-t border-slate-200">
+                <label className="label">Add Custom Amenity</label>
+                <div className="flex gap-2">
+                  <input type="text" className="input flex-1" placeholder="Enter custom amenity"
+                    value={customAmenity} onChange={e => setCustomAmenity(e.target.value)}
+                    onKeyPress={e => e.key === 'Enter' && (e.preventDefault(), addCustomAmenity())} />
+                  <button type="button" onClick={addCustomAmenity} className="btn btn-secondary">Add</button>
+                </div>
+                {formData.amenities.filter(a => !roomAmenities[formData.roomType].includes(a)).length > 0 && (
+                  <div className="mt-2 flex flex-wrap gap-1">
+                    {formData.amenities.filter(a => !roomAmenities[formData.roomType].includes(a)).map((a, idx) => (
+                      <span key={idx} className="inline-flex items-center gap-1 px-2 py-1 bg-amber-100 text-amber-700 text-xs rounded-full">
+                        {a}
+                        <button type="button" onClick={() => setFormData({ ...formData, amenities: formData.amenities.filter(x => x !== a) })} className="hover:text-amber-900">
+                          <FiX size={12} />
+                        </button>
+                      </span>
+                    ))}
+                  </div>
+                )}
               </div>
               <div className="flex gap-3 pt-2">
                 <button type="submit" className="btn btn-primary" disabled={submitting}>{submitting ? 'Adding...' : 'Add Room'}</button>

@@ -1,7 +1,7 @@
 import { Link, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
-import { FiHome, FiBook, FiMapPin, FiUsers, FiStar, FiPlus, FiGrid, FiLogOut, FiMessageSquare, FiUserPlus, FiTag, FiFileText, FiHeart, FiSettings, FiDollarSign } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiHome, FiBook, FiMapPin, FiUsers, FiStar, FiPlus, FiGrid, FiLogOut, FiMessageSquare, FiUserPlus, FiTag, FiFileText, FiHeart, FiSettings, FiDollarSign } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 
 const Sidebar = ({ role }) => {
   const location = useLocation();

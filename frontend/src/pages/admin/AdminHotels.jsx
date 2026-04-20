@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import adminService from '../../services/adminService';
 import { resolveImg, hotelImg } from '../../data/hotelImages';
-import { FiCheck, FiEdit2, FiTrash2, FiEye, FiMapPin, FiStar, FiSearch, FiAlertTriangle } from 'react-icons/fi';
+import { FiCheck, FiEdit2, FiTrash2, FiEye, FiMapPin, FiStar, FiSearch, FiAlertTriangle } from 'react-icons/fi/index.js';
 
 const AdminHotels = () => {
   const [hotels, setHotels] = useState([]);
@@ -52,7 +52,7 @@ const AdminHotels = () => {
   };
 
   const handleDelete = async (id) => {
-    if (!window.confirm('Delete this hotel?')) return;
+    if (!window.confirm('Reject this hotel?')) return;
     try { await adminService.deleteHotel(id); setHotels(hotels.filter(h => h._id !== id)); setDetailsModal(null); }
     catch (err) { alert(err.response?.data?.message || 'Failed'); }
   };
@@ -138,7 +138,7 @@ const AdminHotels = () => {
                         {!h.isApproved && <button className="btn btn-sm border border-emerald-200 text-emerald-700 hover:bg-emerald-50 gap-1" onClick={() => handleApprove(h._id)}><FiCheck size={12} /> Approve</button>}
                         <button className="btn btn-sm btn-secondary gap-1" onClick={() => navigate(`/admin/edit-hotel/${h._id}`)}><FiEdit2 size={12} /> Edit</button>
                         {h.isApproved && <button className="btn btn-sm border border-amber-200 text-amber-600 hover:bg-amber-50 gap-1" onClick={() => setWarningModal(h)}><FiAlertTriangle size={12} /> Warn</button>}
-                        <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => handleDelete(h._id)}><FiTrash2 size={12} /> Delete</button>
+                        {!h.isApproved && <button className="btn btn-sm border border-red-200 text-red-600 hover:bg-red-50 gap-1" onClick={() => handleDelete(h._id)}><FiTrash2 size={12} /> Reject</button>}
                       </div>
                     </td>
                   </tr>

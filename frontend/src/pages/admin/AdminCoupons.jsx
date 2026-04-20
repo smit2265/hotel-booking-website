@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import couponService from '../../services/couponService';
-import { FiPlus, FiEdit2, FiTrash2, FiTag } from 'react-icons/fi';
+import { FiPlus, FiEdit2, FiTrash2, FiTag } from 'react-icons/fi/index.js';
 
 const empty = { code:'', description:'', discountType:'percentage', discountValue:'', minBookingAmount:'', validFrom:'', validUntil:'', usageLimit:'', perUserLimit:'1', isActive:true };
 

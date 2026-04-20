@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import Navbar from '../components/Navbar';
-import { FiTag, FiPercent, FiCalendar, FiDollarSign, FiCopy, FiCheck, FiAlertCircle, FiMail, FiPhone } from 'react-icons/fi';
+import { FiTag, FiPercent, FiCalendar, FiDollarSign, FiCopy, FiCheck, FiAlertCircle, FiMail, FiPhone } from 'react-icons/fi/index.js';
 import { getActiveCoupons } from '../services/couponService';
 import { Link } from 'react-router-dom';
 import defaultAdminDetails from '../data/adminDetails';

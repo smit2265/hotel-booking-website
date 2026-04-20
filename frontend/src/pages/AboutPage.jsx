@@ -1,7 +1,7 @@
 import Navbar from '../components/Navbar';
 import Footer from '../components/Footer';
-import { FiHome, FiHeart, FiUsers, FiAward, FiMapPin, FiStar, FiMail, FiPhone, FiClock, FiLinkedin, FiTwitter, FiFacebook, FiInstagram, FiShield, FiTrendingUp, FiCheckCircle } from 'react-icons/fi';
-import { MdHotel } from 'react-icons/md';
+import { FiHome, FiHeart, FiUsers, FiAward, FiMapPin, FiStar, FiMail, FiPhone, FiClock, FiLinkedin, FiTwitter, FiFacebook, FiInstagram, FiShield, FiTrendingUp, FiCheckCircle } from 'react-icons/fi/index.js';
+import { MdHotel } from 'react-icons/md/index.js';
 import defaultAdminDetails from '../data/adminDetails';
 import { Link } from 'react-router-dom';
 

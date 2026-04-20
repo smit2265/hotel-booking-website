@@ -81,14 +81,22 @@ exports.removeFavorite = async (req, res) => {
 // @access  Private
 exports.getFavorites = async (req, res) => {
   try {
+    const Room = require('../models/Room');
     const user = await User.findById(req.user._id)
       .populate({
         path: 'favorites',
-        select: 'name location images pricePerNight rating reviewCount isApproved'
+        select: 'name location images rating reviewCount isApproved'
       });
 
     // Filter out any favorites that might be undefined (deleted hotels)
-    const favorites = user.favorites.filter(fav => fav !== null);
+    let favorites = user.favorites.filter(fav => fav !== null);
+
+    // For each favorite hotel, fetch the lowest price from Room
+    favorites = await Promise.all(favorites.map(async (hotel) => {
+      const rooms = await Room.find({ hotelId: hotel._id });
+      const pricePerNight = rooms.length > 0 ? Math.min(...rooms.map(r => r.price)) : 0;
+      return { ...hotel.toObject(), pricePerNight };
+    }));
 
     res.json({
       success: true,
